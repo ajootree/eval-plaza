@@ -1572,7 +1572,9 @@ const presImgSubs = {};
 function needPresImg(z) { if (presImgSubs[z]) return; presImgSubs[z] = S.db.on('presImg/' + z, v => { S.presImg[z] = v || {}; if (S.modal?.kind === 'pres') S.modal.refresh(); if (PS.on) PS.render(); }); }
 const presImgOf = (z, id) => safeImg(S.presImg[z]?.[id]);
 const presImgsOf = (z, id, p) => Array.from({ length: Math.max(1, (p?.img | 0)) }, (_, k) => presImgOf(z, k ? id + '~' + k : id)).filter(Boolean); // 사진 여러 장: id, id~1, id~2 …
-function presLinkCard(u) { return el('button', { class: 'link-card', type: 'button', onclick: () => openLink(u) }, el('span', { style: 'font-size:22px', text: '🔗' }), el('span', {}, el('div', { class: 'lc-t', text: '링크 열어 보기' }), el('div', { class: 'lc-u', text: shortUrl(u) }))); }
+// 링크: p.links = [{u, t}] (여러 개, 제목 있음) · 예전 p.link 도 그대로 지원
+const presLinks = p => [...(Array.isArray(p?.links) ? p.links : Object.values(p?.links || {})), ...(p?.link ? [{ u: p.link }] : [])].filter(l => l && /^https:\/\//.test(l.u || ''));
+function presLinkCard(u, t) { return el('button', { class: 'link-card', type: 'button', onclick: () => openLink(u) }, el('span', { style: 'font-size:22px', text: '🔗' }), el('span', {}, el('div', { class: 'lc-t', text: t || '링크 열어 보기' }), el('div', { class: 'lc-u', text: shortUrl(u) }))); }
 function delPres(z, id) { const n = S.pres?.[z]?.[id]?.img | 0; S.db.remove(`pres/${z}/${id}`); for (let k = 0; k < Math.max(1, n); k++) S.db.remove(`presImg/${z}/${k ? id + '~' + k : id}`); }
 function openPres(z) {
   needPresImg(z);
@@ -1606,7 +1608,7 @@ function openPres(z) {
     m.replaceChildren(h, body);
     let sig = null;
     st.refresh = () => {
-      const L = presList(z), s2 = L.map(([id, p]) => id + (p.title || '') + (p.body || '').length + (p.link || '') + presImgsOf(z, id, p).length).join('|');
+      const L = presList(z), s2 = L.map(([id, p]) => id + (p.title || '') + (p.body || '').length + JSON.stringify(presLinks(p)) + presImgsOf(z, id, p).length).join('|');
       if (s2 === sig) return; sig = s2;
       list.replaceChildren(...(L.length ? L.map(([id, p], k) => {
         const ims = presImgsOf(z, id, p), mine = p.u === uid;
@@ -1617,7 +1619,7 @@ function openPres(z) {
             (mine || S.isAdmin) ? el('button', { class: 'btn sm danger', text: '삭제', onclick: () => { if (confirm('이 발표 자료를 지울까요?')) delPres(z, id); } }) : null),
           ...[...ims.map(im => el('img', { class: 'post-img', src: im, alt: '' })), !ims.length && p.img ? el('div', { class: 'empty', text: '사진 불러오는 중…' }) : null,
             p.body ? el('p', { class: 'post-body' }, ...linkify(p.body)) : null,
-            /^https:\/\//.test(p.link || '') ? presLinkCard(p.link) : null].filter(Boolean));
+            ...presLinks(p).map(l => presLinkCard(l.u, l.t))].filter(Boolean));
       }) : [el('div', { class: 'empty', text: '아직 발표 자료가 없어요. 아래에서 첫 자료를 올려 주세요 🙌' })]));
     };
     st.refresh();
@@ -1637,7 +1639,7 @@ function presShow(z, i) {
       el('div', { class: 'ps-body' }, ...[el('h1', { text: p.title || '발표 자료' }), el('div', { class: 'ps-who', text: p.n || '' }),
         ims.length ? el('div', { class: 'ps-imgs' + (ims.length > 1 ? ' multi' : '') + (ims.length > 4 ? ' many' : '') }, ...ims.map(im => el('img', { src: im, alt: '' }))) : null,
         p.body ? el('div', { class: 'ps-tx' }, ...linkify(p.body)) : null,
-        /^https:\/\//.test(p.link || '') ? el('button', { class: 'ps-link', style: 'font:inherit;font-weight:800;font-size:clamp(16px,1.8vw,24px);border:0;border-radius:14px;padding:12px 22px;cursor:pointer', text: '🔗 링크 열기 · ' + shortUrl(p.link), onclick: () => openLink(p.link) }) : null].filter(Boolean)),
+        presLinks(p).length ? el('div', { style: 'display:flex;flex-wrap:wrap;gap:10px;justify-content:center' }, ...presLinks(p).map(l => el('button', { class: 'ps-link', style: 'font:inherit;font-weight:800;font-size:clamp(16px,1.8vw,24px);border:0;border-radius:14px;padding:12px 22px;cursor:pointer', text: '🔗 ' + (l.t || shortUrl(l.u)), onclick: () => openLink(l.u) }))) : null].filter(Boolean)),
       el('div', { class: 'ps-nav' }, el('button', { text: '◀ 이전', disabled: PS.i === 0, onclick: () => { PS.i--; PS.render(); } }), el('button', { text: '다음 ▶', disabled: PS.i >= L.length - 1, onclick: () => { PS.i++; PS.render(); } })));
   };
   PS.render();
