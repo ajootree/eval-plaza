@@ -2224,7 +2224,7 @@ function openAdmin(tab = 'post', pre = {}) {
         if (!keep.mode) keep.mode = 'draft'; if (!keep.who) keep.who = 'all';
         Object.assign(keep, { q, ops, multi, hide });
         const ls = liveState(), mode = keep.mode;
-        const drafts = sortedEntries(S.polls).filter(([, p]) => p && p.draft);
+        const drafts = sortedEntries(S.polls).filter(([, p]) => p && p.draft).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
         const MODES = [['draft', '📋 준비해 두기', '지금은 아무에게도 안 보여요. 아래 목록에서 원할 때 [📣 지금 띄우기]를 누르면 즉석 투표로 떠요.'],
           ['live', '📣 지금 바로 띄우기', '접속한 모든 사람 화면에 바로 투표 창이 떠요. 투표하기 전엔 닫을 수 없고, 모두 투표하거나 관리자가 끝내면 결과가 모두에게 함께 떠요.'],
           ['booth', '🗳️ 투표소에만 올리기', '투표소에 투표함으로 놓여요. 각자 원할 때 찾아가서 투표해요.']];
@@ -2232,26 +2232,33 @@ function openAdmin(tab = 'post', pre = {}) {
           el('div', { class: 'adm-sec', style: 'background:#fff6f1;border:1.5px solid #ffd8c7;border-radius:14px;padding:12px' },
             el('span', { class: 'lab', style: 'color:#c4532b', text: `📋 준비된 투표 ${drafts.length}개 — 누르면 바로 모두에게 떠요` }),
             ls && !ls.closed ? el('div', { style: 'font-size:13px;color:#c0392b;margin-bottom:6px', text: `※ 지금 즉석 투표 진행 중: "${ls.p.q}" (${ls.done}/${ls.total}명) — 새로 띄우면 이 투표는 끝나요.` }) : null,
-            ...(drafts.length ? drafts.map(([id, p], k) => el('div', { class: 'mng' },
+            ...(drafts.length ? drafts.map(([id, p], k) => { const po = Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {});
+              const swap = d => { const o = drafts[k + d]; if (!o) return; const ta = p.t || 0, tb = o[1].t || 0; S.db.set(`polls/${id}/t`, tb === ta ? tb + d : tb); S.db.set(`polls/${o[0]}/t`, ta); };
+              return el('div', { class: 'mng', style: 'flex-wrap:wrap' + (keep.editId === id ? ';outline:2px solid #ff8a5b;border-radius:10px' : '') },
               el('span', { style: 'font-weight:800;color:var(--sub);font-size:13px', text: String(k + 1) }),
-              el('span', { class: 'tt', title: p.q }, p.q, p.who ? el('span', { class: 'who-tag', text: whoLabel(p) }) : null),
-              el('span', { style: 'font-size:12px;color:var(--sub)', text: `선택지 ${(Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {})).length}개` }),
+              el('span', { class: 'tt', title: p.q, style: 'white-space:normal' }, p.q, p.who ? el('span', { class: 'who-tag', text: whoLabel(p) }) : null, p.multi ? el('span', { class: 'who-tag', text: '여러 개 선택' }) : null,
+                el('div', { style: 'font-size:12.5px;color:var(--sub);font-weight:500;margin-top:3px;line-height:1.45' }, ...po.map(o => el('div', { text: '· ' + o })))),
+              el('button', { class: 'btn sm ghost', text: '▲', title: '위로', onclick: () => swap(-1) }),
+              el('button', { class: 'btn sm ghost', text: '▼', title: '아래로', onclick: () => swap(1) }),
+              el('button', { class: 'btn sm', text: '✏️ 고치기', onclick: () => { keep.editId = id; keep.mode = 'draft'; q.value = p.q || ''; ops.value = po.join('\n'); multi.checked = !!p.multi; keep.who = p.who || 'all'; build(); setTimeout(() => q.focus(), 50); } }),
               el('button', { class: 'btn sm primary', text: '📣 지금 띄우기', onclick: () => launchDraft(id) }),
-              el('button', { class: 'btn sm ghost', text: '🗑', title: '삭제', onclick: () => { if (confirm('준비된 투표를 지울까요?')) S.db.remove('polls/' + id); } })))
+              el('button', { class: 'btn sm ghost', text: '🗑', title: '삭제', onclick: () => { if (confirm('준비된 투표를 지울까요?')) { S.db.remove('polls/' + id); if (keep.editId === id) keep.editId = null; } } })); })
               : [el('div', { style: 'font-size:13px;color:var(--sub)', text: '아직 없어요. 아래에서 "준비해 두기"로 만들어 두세요.' })])),
-          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '새 투표 — 질문' }), q),
+          keep.editId && S.polls[keep.editId] ? el('div', { class: 'adm-sec', style: 'background:#fff3e0;border-radius:12px;padding:10px 12px;font-weight:700;color:#c4532b;display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, '✏️ 준비된 투표를 고치는 중이에요', el('button', { class: 'btn sm ghost', text: '고치기 취소', onclick: () => { keep.editId = null; q.value = ''; ops.value = ''; multi.checked = false; keep.who = 'all'; build(); } })) :'',
+          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: keep.editId ? '질문' : '새 투표 — 질문' }), q),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '선택지 (2~10개, 한 줄에 하나)' }), ops),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '👥 누가 투표하나요?' }),
             el('div', { class: 'chips' }, ...[['all', '모두'], ['t', '🧑‍🏫 교원만'], ['s', '🧑‍💼 직원만']].map(([k, l]) => el('button', { class: 'chip' + (keep.who === k ? ' on' : ''), text: l, onclick: () => { keep.who = k; build(); } }))),
             keep.who !== 'all' ? el('div', { style: 'font-size:13px;color:var(--sub);margin-top:6px', text: `${ROLE_NAME[keep.who]}만 투표할 수 있고, 즉석 투표는 ${ROLE_NAME[keep.who]}이 모두 하면 끝나요. 다른 분들은 진행 상황과 결과만 봐요.` }) : null),
           el('div', { class: 'adm-sec row' }, el('label', { class: 'chk' }, multi, '여러 개 선택 허용'), mode === 'booth' ? el('label', { class: 'chk' }, hide, '결과는 마감 후 공개') : null),
-          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '어떻게 할까요?' }),
+          keep.editId ? '' : el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '어떻게 할까요?' }),
             el('div', { class: 'chips' }, ...MODES.map(([k, l]) => el('button', { class: 'chip' + (mode === k ? ' on' : ''), text: l, onclick: () => { keep.mode = k; build(); } }))),
             el('div', { style: 'font-size:13px;color:var(--sub);margin-top:6px;line-height:1.5', text: MODES.find(m => m[0] === mode)[2] })),
-          el('button', { class: 'btn ' + (mode === 'live' ? 'primary' : 'teal'), text: mode === 'live' ? '📣 즉석 투표 시작하기' : mode === 'draft' ? '📋 준비 목록에 넣기' : '🗳️ 투표 만들기', onclick: () => {
+          el('button', { class: 'btn ' + (mode === 'live' && !keep.editId ? 'primary' : 'teal'), text: keep.editId ? '💾 고친 내용 저장' : mode === 'live' ? '📣 즉석 투표 시작하기' : mode === 'draft' ? '📋 준비 목록에 넣기' : '🗳️ 투표 만들기', onclick: () => {
             const qq = q.value.trim(); const list = ops.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10);
             if (!qq) { toast('질문을 입력해 주세요'); return; } if (list.length < 2) { toast('선택지를 2개 이상 적어 주세요'); return; }
             const data = { q: qq.slice(0, 60), opts: list.map(s => s.slice(0, 50)), multi: multi.checked ? 1 : 0, who: keep.who === 'all' ? null : keep.who, t: Date.now() };
+            if (keep.editId) { const old = S.polls[keep.editId]; if (old) { S.db.set('polls/' + keep.editId, { ...old, ...data, t: old.t || data.t, draft: 1, slot: -1 }); toast('준비된 투표를 고쳤어요 ✏️'); } keep.editId = null; q.value = ''; ops.value = ''; multi.checked = false; keep.who = 'all'; build(); return; }
             if (mode === 'draft') { S.db.push('polls', { ...data, draft: 1, slot: -1 }); toast('준비 목록에 넣었어요 📋'); }
             else if (mode === 'live') { const qid = S.db.push('polls', { ...data, draft: 1, slot: -1 }); launchDraft(qid, data); }
             else { S.db.push('polls', { ...data, hide: hide.checked ? 1 : null, slot: freeSlot(S.polls, POLL_SLOTS.length) }); toast('투표를 만들었어요! 투표소에 나타나요 🗳️'); }
