@@ -386,6 +386,10 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 .role-pick button.on{border-color:#ff7a59;background:#fff1ec;color:#c4532b;box-shadow:0 0 0 3px rgba(255,122,89,.15)}
 .who-tag{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#e7f5ff;color:#1864ab;margin-left:4px}
 .not-mine{background:#f8f9fa;border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--sub);margin:8px 0;text-align:center}
+
+.notice-page{font-size:16px;line-height:1.7;white-space:pre-wrap;min-height:140px}
+.pg-dots{display:flex;gap:6px}.pg-dot{width:11px;height:11px;border-radius:50%;border:0;background:#dee2e6;cursor:pointer;padding:0}.pg-dot.on{background:#c92a2a}
+#presShow .notice-big{font-size:clamp(20px,2.6vw,40px);line-height:1.7;max-width:1200px}
 </style>
 </head>
 <body>
@@ -1222,7 +1226,7 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
       const b = ovEl('ovs bd', x + 32, y - 6, '', `background:${p.closed ? '#868e96' : '#ff7a59'}`); ovDyn.push([b, () => String(Object.keys(S.votes[o.id] || {}).length)]);
     } else if (o.kind === 'notice') {
       ovEl('ovs tg big', (NX + NW / 2) * TS, NY * TS - 48, '📢 공지 게시판', 'background:#c92a2a');
-      const n = ovEl('ovs nt', (NX + NW / 2) * TS, NY * TS - 12, ''); ovDyn.push([n, () => S.notice && S.notice.m ? S.notice.m.replace(/\s+/g, ' ') : '아직 공지가 없어요']);
+      const n = ovEl('ovs nt', (NX + NW / 2) * TS, NY * TS - 12, ''); ovDyn.push([n, () => S.notice && S.notice.m ? noticeFlat(S.notice) : '아직 공지가 없어요']);
     }
   }
   if (CUR.kind === 'hub') GATES.forEach(g => { if (!g) return; // 문 옆: 활동 · 댓글 · 방 안 사람 수
@@ -1408,7 +1412,7 @@ function subscribe() {
   db.on('comments', v => { S.comments = v || {}; refreshSideAndModal('post'); });
   db.on('likes', v => { S.likes = v || {}; if (S.modal?.kind === 'post' || S.modal?.kind === 'zone') S.modal.refresh(); });
   db.on('chat', v => onChat(v || {}), { limit: 80 });
-  db.on('notice', v => { S.notice = v; renderBanner(); if (S.modal?.kind === 'notice') S.modal.refresh(); });
+  db.on('notice', v => { S.notice = v; renderBanner(); if (S.modal?.kind === 'notice') S.modal.refresh(); if (PS.on && PS.z === -1) PS.render(); });
   db.on('summon', v => {
     const t = v && v.t; if (S.summonSeen === undefined) { S.summonSeen = t || 0; return; }
     if (t && t !== S.summonSeen) { S.summonSeen = t; if (S.joined) { if (S.modal?.kind !== 'live') closeModal(true); goHub(SPOTS.stage); me.dir = 3; toast('📣 관리자가 모두를 무대 앞으로 불렀어요!'); } }
@@ -1457,10 +1461,27 @@ function renderChatTitle() {
 $('chatHead').addEventListener('click', () => setChatMin(!$('chat').classList.contains('min')));
 
 // ---------- 공지 배너 ----------
+// 공지 쪽 나누기: 한 줄에 --- 만 적으면 다음 쪽
+const noticePages = n => String(n?.m || '').split(/\n\s*-{3,}\s*\n/).map(t => t.trim()).filter(Boolean);
+const noticeFlat = n => { const P = noticePages(n); return (P.length > 1 ? `(${P.length}쪽) ` : '') + (P[0] || '').replace(/\s+/g, ' '); };
+function noticeShow(i) { // 공지 크게 보기 (발표 판 크게 보기와 같은 화면, ← → 로 넘김)
+  PS.on = true; PS.z = -1; PS.i = i | 0;
+  let box = $('presShow'); if (!box) { box = el('div', { id: 'presShow' }); document.body.append(box); }
+  box.classList.remove('hidden'); for (const k in K) K[k] = false; S.path = null;
+  PS.render = () => {
+    if (!PS.on) return; const P = noticePages(S.notice); if (!P.length) { presClose(); return; }
+    PS.i = clamp(PS.i, 0, P.length - 1); const lines = P[PS.i].split('\n');
+    box.replaceChildren(
+      el('div', { class: 'ps-top', style: 'border-bottom:4px solid #c92a2a' }, el('span', { text: '📢 공지 게시판' }), el('span', { class: 'sp' }), el('span', { text: `${PS.i + 1} / ${P.length}` }), el('button', { text: '✕ 닫기', onclick: presClose })),
+      el('div', { class: 'ps-body' }, el('div', { class: 'ps-tx notice-big' }, ...linkify(lines.join('\n')))),
+      el('div', { class: 'ps-nav' }, el('button', { text: '◀ 이전', disabled: PS.i === 0, onclick: () => { PS.i--; PS.render(); } }), el('button', { text: '다음 ▶', disabled: PS.i >= P.length - 1, onclick: () => { PS.i++; PS.render(); } })));
+  };
+  PS.render();
+}
 function renderBanner() {
   const b = $('banner'), n = S.notice;
   if (!S.joined || !n || !n.m || S.noticeDismissed === n.t) { b.classList.add('hidden'); return; }
-  $('bannerT').textContent = n.m; b.classList.remove('hidden');
+  $('bannerT').textContent = noticeFlat(n); b.classList.remove('hidden');
 }
 $('bannerX').addEventListener('click', () => { S.noticeDismissed = S.notice?.t; renderBanner(); });
 ['bannerMore', 'bannerT'].forEach(id => $(id).addEventListener('click', () => openNotice()));
@@ -1829,12 +1850,17 @@ function openPoll(qid) {
 
 // ---------- 공지 ----------
 function openNotice() {
+  let pg = 0;
   showModal('notice', 'notice', (m, st) => {
-    const body = el('div', { class: 'm-body' }); m.replaceChildren(head('📢 공지 게시판'), body);
+    const body = el('div', { class: 'm-body' }); m.replaceChildren(head('📢 공지 게시판', el('button', { class: 'btn sm primary', text: '▶ 크게 보기', onclick: () => { if (!noticePages(S.notice).length) return; const k = pg; closeModal(); noticeShow(k); } })), body);
     st.refresh = () => {
-      const n = S.notice;
-      body.replaceChildren(...[n && n.m ? el('p', { class: 'post-body' }, ...linkify(n.m)) : el('div', { class: 'empty', text: '지금은 공지가 없어요.' }),
-        n && n.t ? el('div', { style: 'color:var(--sub);font-size:13px', text: hhmm(n.t) + ' 게시' }) : null,
+      const n = S.notice, P = noticePages(n); pg = clamp(pg, 0, Math.max(0, P.length - 1));
+      const nav = P.length > 1 ? el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin-top:12px' },
+        el('button', { class: 'btn sm', text: '◀ 이전', disabled: pg === 0, onclick: () => { pg--; st.refresh(); } }),
+        el('div', { class: 'pg-dots' }, ...P.map((_, k) => el('button', { class: 'pg-dot' + (k === pg ? ' on' : ''), 'aria-label': `${k + 1}쪽`, onclick: () => { pg = k; st.refresh(); } }))),
+        el('button', { class: 'btn sm', text: '다음 ▶', disabled: pg >= P.length - 1, onclick: () => { pg++; st.refresh(); } })) : null;
+      body.replaceChildren(...[P.length ? el('p', { class: 'post-body notice-page' }, ...linkify(P[pg])) : el('div', { class: 'empty', text: '지금은 공지가 없어요.' }), nav,
+        n && n.t ? el('div', { style: 'color:var(--sub);font-size:13px;margin-top:8px', text: hhmm(n.t) + ' 게시' + (P.length > 1 ? ` · ${pg + 1}/${P.length}쪽` : '') }) : null,
         S.isAdmin ? el('div', { class: 'row', style: 'margin-top:14px' }, el('button', { class: 'btn sm', text: '공지 관리하기', onclick: () => openAdmin('notice') })) : null].filter(Boolean));
     };
     st.refresh();
@@ -2206,7 +2232,7 @@ function openAdmin(tab = 'post', pre = {}) {
       } else if (cur === 'notice') {
         const nt = el('textarea', { maxlength: '4000', placeholder: '예) 5분 뒤에 무대 앞에서 마무리 인사를 해요!\n(협의 내용처럼 긴 글도 올릴 수 있어요)', style: 'min-height:160px' }); nt.value = S.notice?.m || '';
         body.replaceChildren(tabsRow(),
-          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '공지 (모든 사람 화면 위쪽 띠 + 무대 공지 칠판 · 긴 글은 칠판을 누르면 전체가 보여요)' }), nt),
+          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '공지 (모든 사람 화면 위쪽 띠 + 무대 공지 게시판 · 한 줄에 --- 만 쓰면 다음 쪽으로 나뉘어요)' }), nt),
           el('div', { class: 'row' }, el('button', { class: 'btn primary', text: '공지 보내기', onclick: () => { const v = nt.value.trim(); if (!v) return; S.db.set('notice', { m: v.slice(0, 4000), t: Date.now() }); toast('공지를 보냈어요 📢'); } }),
             el('button', { class: 'btn ghost', text: '공지 내리기', onclick: () => { S.db.remove('notice'); nt.value = ''; } })),
           el('div', { class: 'adm-sec', style: 'margin-top:22px' }, el('span', { class: 'lab', text: '💬 전체 채팅' }),
