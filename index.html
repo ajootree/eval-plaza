@@ -224,6 +224,23 @@ body.board-mode .z-sub{font-size:17px}
 #hint.pop{animation:hintpop .45s ease}
 @keyframes hintpop{0%{transform:translateX(-50%) scale(.85)}60%{transform:translateX(-50%) scale(1.06)}100%{transform:translateX(-50%) scale(1)}}
 
+/* 방 패널 댓글 */
+.z-tabs{display:flex;gap:4px;padding:8px 14px 0;align-items:flex-end;flex-wrap:wrap;border-bottom:3px solid var(--accent);background:var(--card)}
+.z-tabs .tab{flex:none;padding:8px 14px}
+.z-anon{margin-left:auto;padding-bottom:6px;font-size:13px}
+.z-hint{font-size:13px;color:var(--sub);margin:-2px 0 6px}
+.zroom{background:#fffaf3}
+.z-cms .cm{padding:8px 0}
+.z-cms .cm .tx{font-size:14.5px}
+.z-cnt{font-size:13px;font-weight:800;color:var(--accent);flex:none}
+.cm-tag{font-style:normal;font-size:11.5px;font-weight:700;background:#f1e6da;color:#6b5444;border-radius:999px;padding:1px 8px;margin-left:6px}
+.z-moreb{border:0;background:none;color:var(--sub);font-weight:700;font-size:12.5px;cursor:pointer;padding:4px 0}
+.z-in{display:flex;gap:6px;margin-top:8px}
+.z-in input{padding:8px 10px;border-radius:10px}
+body.board-mode .z-cms .cm .tx{font-size:19px}
+body.board-mode .cm-tag{font-size:14px}
+body.board-mode .z-tabs .tab{font-size:17px}
+
 /* 즉석 투표 */
 #liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
 body.live-on #banner{top:114px}
@@ -990,7 +1007,7 @@ function subscribe() {
   db.on('votes', v => { S.votes = v || {}; refreshSideAndModal('poll'); onLiveChange(); });
   db.on('live', v => { S.live = v; onLiveChange(); });
   db.on('comments', v => { S.comments = v || {}; refreshSideAndModal('post'); });
-  db.on('likes', v => { S.likes = v || {}; if (S.modal?.kind === 'post') S.modal.refresh(); });
+  db.on('likes', v => { S.likes = v || {}; if (S.modal?.kind === 'post' || S.modal?.kind === 'zone') S.modal.refresh(); });
   db.on('chat', v => onChat(v || {}), { limit: 80 });
   db.on('notice', v => { S.notice = v; renderBanner(); if (S.modal?.kind === 'notice') S.modal.refresh(); });
   db.on('summon', v => {
@@ -1131,38 +1148,101 @@ function closeLink() { if ($('linkWrap').classList.contains('hidden')) return fa
 $('lkClose').addEventListener('click', closeLink);
 $('linkWrap').addEventListener('pointerdown', e => { if (e.target === $('linkWrap')) closeLink(); });
 
-// ---------- 구역(방) 패널: 들어가면 그 구역 게시물을 한꺼번에 훑어보기 ----------
+// ---------- 구역(방) 패널: 방 의견 + 활동별 댓글을 한 화면에서 ----------
+const zoneKey = z => 'zone_' + z; // 방 전체 댓글이 저장되는 자리
 function zoneStats(z) {
   const ps = zonePosts(z);
-  return { ps, posts: ps.length, comments: ps.reduce((a, [id]) => a + Object.keys(S.comments[id] || {}).length, 0) };
+  const zc = Object.keys(S.comments[zoneKey(z)] || {}).length;
+  return { ps, posts: ps.length, roomComments: zc, comments: zc + ps.reduce((a, [id]) => a + Object.keys(S.comments[id] || {}).length, 0) };
+}
+function postComment(pid, text, anon) {
+  S.db.push('comments/' + pid, { u: uid, n: anon ? '익명' : me.name, c: anon ? -1 : me.look.c, anon: anon ? 1 : 0, m: text.slice(0, 300), t: Date.now() });
+}
+function commentNode(pid, cid, c, tagText) {
+  const lk = S.likes[pid]?.[cid] || {}; const n = Object.keys(lk).length; const mine = !!lk[uid];
+  const col = c.anon ? '#adb5bd' : (COLORS[c.c | 0] || COLORS[0]);
+  return el('div', { class: 'cm' },
+    el('div', { class: 'av', style: `background:${col}`, text: c.anon ? '?' : String(c.n || '?').slice(0, 1) }),
+    el('div', { class: 'bd' }, el('div', { class: 'who' }, c.n || '?', tagText ? el('em', { class: 'cm-tag', text: tagText }) : null, el('span', { text: hhmm(c.t) })), el('div', { class: 'tx' }, ...linkify(c.m))),
+    el('div', { class: 'acts' },
+      el('button', { class: 'like' + (mine ? ' on' : ''), text: (mine ? '❤️ ' : '🤍 ') + n, onclick: () => mine ? S.db.remove(`likes/${pid}/${cid}/${uid}`) : S.db.set(`likes/${pid}/${cid}/${uid}`, true) }),
+      (c.u === uid || S.isAdmin) ? el('button', { class: 'del', text: '삭제', onclick: () => { if (confirm('댓글을 삭제할까요?')) { S.db.remove(`comments/${pid}/${cid}`); S.db.remove(`likes/${pid}/${cid}`); } } }) : null));
 }
 function openZone(z) {
   if (!ZONES[z]) return;
-  const open = new Set();
+  const zk = zoneKey(z), col = zoneColor(z);
+  let tab = 'items', sig = '';
+  const open = new Set(), showAll = new Set(), inputs = new Map();
+  const anon = el('input', { type: 'checkbox' });
+  const inputFor = (pid, ph) => { // 입력칸은 한 번 만들어 계속 재사용 (쓰던 글이 안 날아가게)
+    if (!inputs.has(pid)) {
+      const inp = el('input', { type: 'text', maxlength: '300', placeholder: ph, enterkeyhint: 'send' });
+      const send = () => { const v = inp.value.trim(); if (!v) return; postComment(pid, v, anon.checked); inp.value = ''; };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
+      inputs.set(pid, el('div', { class: 'z-in' }, inp, el('button', { class: 'btn sm primary', text: '등록', onclick: send })));
+    }
+    return inputs.get(pid);
+  };
   showModal('zone', z, (m, st) => {
-    const col = zoneColor(z);
-    st.refresh = () => {
-      const { ps, posts, comments } = zoneStats(z);
-      const hd = el('div', { class: 'm-head', style: `border-top:6px solid ${col}` },
-        el('div', { style: 'flex:1;min-width:0' }, el('h2', { text: zoneName(z) }), el('div', { class: 'z-sub', text: `게시물 ${posts}개 · 💬 댓글 ${comments}개` })),
-        el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: () => closeModal() }));
-      const cards = ps.map(([pid, p]) => {
-        const cms = sortedEntries(S.comments[pid]); const last = cms[cms.length - 1]?.[1]; const isOpen = open.has(pid);
-        const img = safeImg(p.img);
-        return el('div', { class: 'zcard' + (isOpen ? ' open' : ''), style: `border-left:5px solid ${col}` },
-          el('h3', { onclick: () => { isOpen ? open.delete(pid) : open.add(pid); st.refresh(); } }, el('span', { style: 'flex:1', text: p.title || '게시물' }), el('span', { class: 'z-more', text: isOpen ? '접기 ▴' : '펼치기 ▾' })),
-          /^https:\/\//.test(p.link || '') ? el('button', { class: 'link-card', type: 'button', style: 'margin:4px 0 8px;padding:8px 12px', onclick: () => openLink(p.link) }, el('span', { text: '🔗' }), el('span', { class: 'lc-u', text: shortUrl(p.link) })) : null,
-          img && isOpen ? el('img', { class: 'post-img', src: img, alt: '', style: 'max-height:40vh' }) : null,
-          p.body ? el('div', { class: 'zb', onclick: () => { if (!isOpen) { open.add(pid); st.refresh(); } } }, ...linkify(p.body)) : null,
-          last ? el('div', { class: 'z-last' }, el('b', { text: (last.n || '?') + ' ' }), String(last.m || '').slice(0, 80)) : null,
-          el('div', { class: 'zf' }, el('span', { class: 'meta', text: cms.length ? `💬 댓글 ${cms.length}개` : '아직 댓글이 없어요' }),
-            el('button', { class: 'btn sm primary', text: cms.length ? '💬 댓글 보기·쓰기' : '✍️ 첫 댓글 쓰기', onclick: () => openPost(pid, z) })));
-      });
-      m.replaceChildren(hd, el('div', { class: 'm-body z-body' },
-        ...(cards.length ? cards : [el('div', { class: 'empty', text: '아직 이 구역에 게시물이 없어요.' })]),
-        S.isAdmin ? el('button', { class: 'btn ghost', style: 'width:100%;margin-top:4px', text: '+ 이 구역에 게시물 올리기', onclick: () => openAdmin('post', { zone: z }) }) : null));
+    const sub = el('div', { class: 'z-sub' }), tabsEl = el('div', { class: 'z-tabs' }), body = el('div', { class: 'm-body z-body' });
+    m.replaceChildren(el('div', { class: 'm-head', style: `border-top:6px solid ${col}` },
+      el('div', { style: 'flex:1;min-width:0' }, el('h2', { text: zoneName(z) }), sub),
+      el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: () => closeModal() })), tabsEl, body);
+    const lists = new Map();
+    const sigOf = () => tab + '|' + zonePosts(z).map(([id, p]) => id + ':' + (p.title || '') + (p.body || '').length + (p.link || '') + (open.has(id) ? 1 : 0)).join(',');
+    const fill = () => { // 숫자와 댓글 목록만 제자리에서 새로 그림
+      const ps = zonePosts(z), s0 = zoneStats(z);
+      sub.textContent = `활동 ${s0.posts}개 · 💬 댓글 ${s0.comments}개 (방 전체 ${s0.roomComments}개)`;
+      for (const [pid, o] of lists) {
+        if (pid === '*all*') {
+          const titles = Object.fromEntries(ps.map(([id, p]) => [id, p.title]));
+          const arr = []; [zk, ...ps.map(x => x[0])].forEach(id => sortedEntries(S.comments[id]).forEach(([cid, c]) => c && arr.push([id, cid, c])));
+          arr.sort((a, b) => (a[2].t || 0) - (b[2].t || 0));
+          o.list.replaceChildren(...(arr.length ? arr.map(([id, cid, c]) => commentNode(id, cid, c, id === zk ? '🏠 방 전체' : '📋 ' + (titles[id] || ''))) : [el('div', { class: 'empty', text: '아직 댓글이 없어요. 첫 의견을 남겨 주세요 ✍️' })]));
+        } else {
+          const cms = sortedEntries(S.comments[pid]).filter(([, c]) => c); const lim = showAll.has(pid) ? cms.length : 3, shown = cms.slice(-lim);
+          o.list.replaceChildren(...[
+            cms.length > lim ? el('button', { class: 'z-moreb', text: `이전 댓글 ${cms.length - lim}개 더 보기 ▴`, onclick: () => { showAll.add(pid); fill(); } }) : null,
+            ...shown.map(([cid, c]) => commentNode(pid, cid, c))].filter(Boolean));
+          if (o.meta) o.meta.textContent = cms.length ? `💬 ${cms.length}` : '';
+        }
+      }
+      tabsEl.querySelector('[data-t=all]').textContent = `💬 댓글 모아보기 (${s0.comments})`;
+      if (S.near?.kind === 'zone') updateHint();
     };
-    st.refresh();
+    const build = () => {
+      sig = sigOf(); lists.clear();
+      tabsEl.replaceChildren(
+        el('button', { class: 'tab' + (tab === 'items' ? ' on' : ''), 'data-t': 'items', text: '📋 활동별로 보기', onclick: () => { tab = 'items'; build(); } }),
+        el('button', { class: 'tab' + (tab === 'all' ? ' on' : ''), 'data-t': 'all', text: '💬 댓글 모아보기', onclick: () => { tab = 'all'; build(); } }),
+        el('label', { class: 'chk z-anon' }, anon, '익명으로 쓰기'));
+      if (tab === 'items') {
+        const roomList = el('div', { class: 'z-cms' }); lists.set(zk, { list: roomList });
+        const room = el('div', { class: 'zcard zroom', style: `border-left:5px solid ${col}` },
+          el('h3', { style: 'cursor:default' }, el('span', { style: 'flex:1', text: '🏠 이 방 전체에 한마디' })),
+          el('div', { class: 'z-hint', text: `${ZONES[z].name} 전체에 대한 소감·제안을 자유롭게 남겨 주세요` }), roomList, inputFor(zk, '방 전체에 대한 의견 (Enter로 등록)'));
+        const cards = zonePosts(z).map(([pid, p]) => {
+          const isOpen = open.has(pid), img = safeImg(p.img), list = el('div', { class: 'z-cms' }), meta = el('span', { class: 'z-cnt' });
+          lists.set(pid, { list, meta });
+          const toggle = () => { isOpen ? open.delete(pid) : open.add(pid); st.refresh(); };
+          return el('div', { class: 'zcard' + (isOpen ? ' open' : ''), style: `border-left:5px solid ${col}` },
+            el('h3', { onclick: toggle }, el('span', { style: 'flex:1', text: p.title || '게시물' }), meta, el('span', { class: 'z-more', text: isOpen ? '접기 ▴' : '펼치기 ▾' })),
+            /^https:\/\//.test(p.link || '') ? el('button', { class: 'link-card', type: 'button', style: 'margin:4px 0 8px;padding:8px 12px', onclick: () => openLink(p.link) }, el('span', { text: '🔗' }), el('span', { class: 'lc-u', text: shortUrl(p.link) })) : null,
+            img && isOpen ? el('img', { class: 'post-img', src: img, alt: '', style: 'max-height:40vh' }) : null,
+            p.body ? el('div', { class: 'zb', onclick: () => { if (!isOpen) toggle(); } }, ...linkify(p.body)) : null,
+            list, inputFor(pid, '이 활동에 댓글 (Enter로 등록)'));
+        });
+        body.replaceChildren(...[room, ...cards,
+          S.isAdmin ? el('button', { class: 'btn ghost', style: 'width:100%;margin-top:4px', text: '+ 이 방에 활동 게시물 올리기', onclick: () => openAdmin('post', { zone: z }) }) : null].filter(Boolean));
+      } else {
+        const all = el('div', { class: 'z-cms' }); lists.set('*all*', { list: all });
+        body.replaceChildren(el('div', { class: 'z-hint', style: 'margin:0 2px 8px', text: '방 전체 의견과 활동별 댓글을 시간 순서대로 모두 보여요. 각 댓글 옆 이름표가 어느 활동인지 알려줘요.' }),
+          el('div', { class: 'zcard' }, all), el('div', { class: 'zcard' }, el('h3', { style: 'cursor:default', text: '🏠 방 전체에 한마디' }), inputFor(zk, '방 전체에 대한 의견 (Enter로 등록)')));
+      }
+      fill();
+    };
+    st.refresh = () => { if (sigOf() !== sig) build(); else fill(); };
+    build();
   });
 }
 
@@ -1203,16 +1283,7 @@ function openPost(pid, backZone) {
       const cms = sortedEntries(S.comments[pid]);
       const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
       cmTitle.textContent = `💬 댓글 ${cms.length}개`;
-      list.replaceChildren(...(cms.length ? cms.map(([cid, c]) => {
-        const lk = S.likes[pid]?.[cid] || {}; const n = Object.keys(lk).length; const mine = !!lk[uid];
-        const col = c.anon ? '#adb5bd' : (COLORS[c.c | 0] || COLORS[0]);
-        return el('div', { class: 'cm' },
-          el('div', { class: 'av', style: `background:${col}`, text: c.anon ? '?' : String(c.n || '?').slice(0, 1) }),
-          el('div', { class: 'bd' }, el('div', { class: 'who' }, c.n || '?', el('span', { text: hhmm(c.t) })), el('div', { class: 'tx' }, ...linkify(c.m))),
-          el('div', { class: 'acts' },
-            el('button', { class: 'like' + (mine ? ' on' : ''), text: (mine ? '❤️ ' : '🤍 ') + n, onclick: () => mine ? S.db.remove(`likes/${pid}/${cid}/${uid}`) : S.db.set(`likes/${pid}/${cid}/${uid}`, true) }),
-            (c.u === uid || S.isAdmin) ? el('button', { class: 'del', text: '삭제', onclick: () => { if (confirm('댓글을 삭제할까요?')) { S.db.remove(`comments/${pid}/${cid}`); S.db.remove(`likes/${pid}/${cid}`); } } }) : null));
-      }) : [el('div', { class: 'empty', text: '첫 번째 댓글을 남겨 주세요 ✍️' })]));
+      list.replaceChildren(...(cms.length ? cms.map(([cid, c]) => commentNode(pid, cid, c)) : [el('div', { class: 'empty', text: '첫 번째 댓글을 남겨 주세요 ✍️' })]));
       if (nearBottom) body.scrollTop = body.scrollHeight;
     };
     st.refresh();
@@ -1270,9 +1341,9 @@ function openNotice() {
     const body = el('div', { class: 'm-body' }); m.replaceChildren(head('📢 공지 게시판'), body);
     st.refresh = () => {
       const n = S.notice;
-      body.replaceChildren(n && n.m ? el('p', { class: 'post-body' }, ...linkify(n.m)) : el('div', { class: 'empty', text: '지금은 공지가 없어요.' }),
+      body.replaceChildren(...[n && n.m ? el('p', { class: 'post-body' }, ...linkify(n.m)) : el('div', { class: 'empty', text: '지금은 공지가 없어요.' }),
         n && n.t ? el('div', { style: 'color:var(--sub);font-size:13px', text: hhmm(n.t) + ' 게시' }) : null,
-        S.isAdmin ? el('div', { class: 'row', style: 'margin-top:14px' }, el('button', { class: 'btn sm', text: '공지 관리하기', onclick: () => openAdmin('notice') })) : null);
+        S.isAdmin ? el('div', { class: 'row', style: 'margin-top:14px' }, el('button', { class: 'btn sm', text: '공지 관리하기', onclick: () => openAdmin('notice') })) : null].filter(Boolean));
     };
     st.refresh();
   });
@@ -1584,6 +1655,7 @@ function exportCSV() {
     rows.push(['게시물', zn, p.title, '관리자', p.body, '', dt(p.t)]);
     for (const [cid, c] of sortedEntries(S.comments[pid])) rows.push(['댓글', zn, p.title, c.n, c.m, Object.keys(S.likes[pid]?.[cid] || {}).length, dt(c.t)]);
   }
+  ZONES.forEach((zz, z) => { for (const [cid, c] of sortedEntries(S.comments[zoneKey(z)])) if (c) rows.push(['방 전체 의견', zz.name, '', c.n, c.m, Object.keys(S.likes[zoneKey(z)]?.[cid] || {}).length, dt(c.t)]); });
   for (const [qid, p] of sortedEntries(S.polls).filter(([, p]) => p && !p.draft)) {
     const opts = Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {}); const counts = opts.map(() => 0); const vs = Object.values(S.votes[qid] || {});
     vs.forEach(v => String(v).split(',').forEach(i => { if (counts[+i] !== undefined) counts[+i]++; }));
