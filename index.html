@@ -204,6 +204,26 @@ body.board-mode #chat{width:min(440px,40vw)}
 body.board-mode #liveBar,body.board-mode #banner{font-size:20px}
 body.board-mode .item .tt{font-size:16px}
 
+/* 구역(방) 패널 */
+.z-sub{font-size:13px;color:var(--sub);margin-top:3px;font-weight:600}
+.z-body{background:var(--cream)}
+.zcard{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.zcard h3{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center;cursor:pointer;letter-spacing:-.3px}
+.zcard .z-more{font-size:12px;color:var(--sub);font-weight:700;flex:none}
+.zcard .zb{white-space:pre-wrap;word-break:break-word;line-height:1.6;font-size:14.5px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.zcard.open .zb{display:block;cursor:default}
+.zcard .z-last{margin-top:8px;font-size:13px;background:#f8f3ec;border-radius:10px;padding:6px 10px;color:#5c4d44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zcard .zf{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:10px}
+.zcard .zf .meta{font-size:13px;color:var(--sub);font-weight:600}
+body.board-mode .zcard h3{font-size:24px}
+body.board-mode .zcard .zb{font-size:20px;-webkit-line-clamp:7}
+body.board-mode .zcard .z-last,body.board-mode .zcard .zf .meta{font-size:16px}
+body.board-mode .z-sub{font-size:17px}
+#hint.zone{background:var(--zc,#3b2f2a);font-size:16px;padding:13px 20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#hint.zone kbd{background:#fff}
+#hint.pop{animation:hintpop .45s ease}
+@keyframes hintpop{0%{transform:translateX(-50%) scale(.85)}60%{transform:translateX(-50%) scale(1.06)}100%{transform:translateX(-50%) scale(1)}}
+
 /* 즉석 투표 */
 #liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
 body.live-on #banner{top:114px}
@@ -362,6 +382,7 @@ const FIREBASE_CONFIG = {
 */
 const ADMIN_PIN   = "69876987";            // 관리자 비밀번호 (꼭 바꾸세요)
 const EVENT_TITLE = "학기말 평가회 광장"; // 화면 위쪽 제목
+const ZONE_AUTO_OPEN = false;       // true: 방에 들어가면 게시물 창이 저절로 열려요 / false: 큰 [들어가기] 버튼이 떠요
 const ROOM_ID     = "test-2026";        // 새 행사를 열 때 이름만 바꾸면 빈 공간이 새로 생겨요
 // 게시판 구역 — row: 'g' 윗줄(학년) · 'd' 가운데 줄(업무지원팀 부서) · 'r' 아랫줄(실) · 's' 무대(전체 협의)
 // 같은 줄 안에서는 순서대로 자동 배치돼요. 이름·아이콘·색은 자유롭게 바꿔도 돼요.
@@ -380,7 +401,8 @@ const ZONES = [
 ];
 // ================================================================
 
-const TS = 32, MW = 44, MH = 52, WW = MW * TS, WH = MH * TS;
+const ZCOLS = 4, ZROWS = Math.ceil(ZONES.length / ZCOLS), OY = ZROWS * 7 - 19; // 방 4개씩 한 줄
+const TS = 32, MW = 44, MH = 39 + OY, WW = MW * TS, WH = MH * TS;
 const SPEED = 150;
 const COLORS = ['#ff7b7b','#ffa94d','#f2c230','#5bc46d','#4dabf7','#9775fa','#f783ac','#6c757d','#20c997','#a0522d','#1c3d5a','#f8f9fa'];
 const SKINS = ['#ffe3c4','#f8d0a8','#eab88f','#c98d62','#8d5a3b','#a5d8ff','#b2f2bb','#d0bfff','#ffc9de','#ffe066','#ced4da'];
@@ -516,41 +538,29 @@ const G = new Uint8Array(MW * MH); // 0 잔디 1 나무바닥 2 돌바닥 3 무�
 const SOLID_T = new Set([5, 6, 7]);
 const fill = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * MW + x] = t; };
 const tileAt = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) ? 6 : G[y * MW + x];
-// 게시판 구역 배치
-const OY = 13; // 아래쪽(무대·광장·투표소)이 내려간 만큼
-const PLOTS = (() => {
-  const out = [];
-  const ROWS = { g: { y0: 2, h: 8, max: 6 }, d: { y0: 13, h: 10, max: 7 }, r: { y0: 25, h: 8, max: 6 } };
-  for (const [key, R0] of Object.entries(ROWS)) {
-    const zs = ZONES.map((z, i) => ({ z, i })).filter(o => o.z.row === key).slice(0, R0.max), cnt = zs.length; if (!cnt) continue;
-    const w = Math.min(9, Math.floor((41 - (cnt - 1)) / cnt)), total = cnt * w + (cnt - 1), sx = 2 + Math.floor((41 - total) / 2);
-    zs.forEach(({ i }, k) => { const x0 = sx + k * (w + 1), x1 = x0 + w - 1, y0 = R0.y0, y1 = y0 + R0.h - 1;
-      const slots = key === 'd' ? [[x0 + (w >> 1), y0 + 2], [x0 + (w >> 1), y0 + 5], [x0 + (w >> 1), y0 + 8]]
-        : [[x0 + 1, y0 + 2], [x1 - 1, y0 + 2], [x0 + 1, y0 + 5], [x1 - 1, y0 + 5]];
-      out[i] = { z: i, x0, y0, x1, y1, slots, row: key }; });
-  }
-  ZONES.forEach((z, i) => { if (z.row === 's' && !out[i]) out[i] = { z: i, x0: 3, y0: 39, x1: 12, y1: 48, row: 's', slots: [[4, 40], [8, 40], [12, 40], [4, 44], [8, 44], [12, 44]] }; });
-  return out;
-})();
-const PLOT_LIST = PLOTS.filter(Boolean);
+// 구역(방) 배치 — 4개씩 한 줄, 방 사이사이가 모두 통로
+const PLOTS = ZONES.map((z, k) => { const x0 = 3 + (k % ZCOLS) * 10, y0 = 3 + Math.floor(k / ZCOLS) * 7; return { z: k, x0, y0, x1: x0 + 7, y1: y0 + 4 }; });
+const PLOT_LIST = PLOTS;
+const ZG = new Int8Array(MW * MH).fill(-1); // 타일 → 구역 번호
 (function buildMap() {
   fill(0, 0, MW - 1, MH - 1, 0);
   for (let x = 0; x < MW; x++) { G[x] = 7; G[(MH - 1) * MW + x] = 7; }
   for (let y = 0; y < MH; y++) { G[y * MW] = 7; G[y * MW + MW - 1] = 7; }
-  fill(1, 10, 42, 12, 4); fill(1, 23, 42, 24, 4); fill(1, 33, 42, 34, 4);     // 마을 길
-  PLOT_LIST.forEach(p => { if (p.row !== 's') fill(p.x0, p.y0, p.x1, p.y1, 2); }); // 구역 바닥
-  fill(20, 35, 23, 36, 4);                                                        // 마을 → 광장 길
+  fill(1, 1, 42, 2 + ZROWS * 7, 4);                                               // 통로 (방 사이 전부)
+  PLOTS.forEach(p => { fill(p.x0, p.y0, p.x1, p.y1, 2); for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) ZG[y * MW + x] = p.z; });
+  fill(20, 22 + OY, 23, 23 + OY, 4);                                              // 통로 → 광장 길
   fill(15, 24 + OY, 28, 35 + OY, 4); fill(20, 27 + OY, 23, 29 + OY, 5);           // 광장 + 분수
   fill(2, 22 + OY, 13, 35 + OY, 2); fill(3, 22 + OY, 12, 24 + OY, 3); fill(13, 30 + OY, 15, 32 + OY, 4); // 무대
   fill(30, 22 + OY, 41, 35 + OY, 2); fill(28, 30 + OY, 30, 32 + OY, 4);           // 투표소
   [[27,22],[14,23],[16,22],[1,26],[42,24],[42,29],[1,33],[5,36],[12,36],[18,37],[26,36],[34,37],[40,36]].forEach(([x, y]) => { y += OY; if (G[y * MW + x] === 0) G[y * MW + x] = 7; });
   [[25,22],[8,37],[30,37],[22,37],[29,26],[14,27],[42,33],[1,30],[18,23]].forEach(([x, y]) => { y += OY; if (G[y * MW + x] === 0) G[y * MW + x] = 8; });
 })();
+const zoneAt = (x, y) => { const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx < 0 || ty < 0 || tx >= MW || ty >= MH ? -1 : ZG[ty * MW + tx]; };
 const POLL_SLOTS = [[32,24],[35,24],[38,24],[32,28],[35,28],[38,28],[32,32],[35,32],[38,32]].map(([x, y]) => [x, y + OY]);
 const NY = 22 + OY; // 공지 칠판 줄
 const NOTICE_TILES = [[7,NY],[8,NY],[9,NY]];
-const SPOTS = { plaza: [21, 32 + OY], gallery: [21, 11], vote: [35, 34 + OY], stage: [8, 34 + OY] };
-PLOT_LIST.forEach(p => SPOTS['zone' + p.z] = p.row === 's' ? [8, 42] : [Math.floor((p.x0 + p.x1) / 2), p.y0 + (p.row === 'd' ? 4 : 4)]);
+const SPOTS = { plaza: [21, 32 + OY], gallery: [21, 2], vote: [35, 34 + OY], stage: [8, 34 + OY] };
+PLOTS.forEach(p => SPOTS['zone' + p.z] = [p.x0 + 3, p.y0 + 3]);
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0);
 function rr(c, x, y, w, h, r, fill) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); if (fill) { c.fillStyle = fill; c.fill(); } }
@@ -576,7 +586,7 @@ const mapCv = document.createElement('canvas'); mapCv.width = WW; mapCv.height =
   // 분수 가운데 장식
   circ(c, 22 * TS, (28 + OY) * TS + 4, 14, '#d8d1c3'); circ(c, 22 * TS, (28 + OY) * TS + 4, 9, '#8fd6f0'); circ(c, 22 * TS, (28 + OY) * TS, 4, '#ffffff');
   // 구역 바닥 색 · 울타리
-  PLOT_LIST.filter(p => p.row !== 's').forEach(p => { const col = zoneColor(p.z), x = p.x0 * TS, y = p.y0 * TS, w = (p.x1 - p.x0 + 1) * TS, h = (p.y1 - p.y0 + 1) * TS;
+  PLOTS.forEach(p => { const col = zoneColor(p.z), x = p.x0 * TS, y = p.y0 * TS, w = (p.x1 - p.x0 + 1) * TS, h = (p.y1 - p.y0 + 1) * TS;
     c.globalAlpha = .22; c.fillStyle = col; c.fillRect(x, y, w, h); c.globalAlpha = 1;
     c.strokeStyle = col; c.lineWidth = 4; c.setLineDash([10, 6]); c.strokeRect(x + 2, y + 2, w - 4, h - 4); c.setLineDash([]); c.lineWidth = 1; });
   // 나무 (마지막에 그려 겹치게)
@@ -590,8 +600,10 @@ const mapCv = document.createElement('canvas'); mapCv.width = WW; mapCv.height =
   // 구역 이름
   c.font = '800 15px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.textBaseline = 'middle';
   const label = (t, x, y, bg) => { const w = c.measureText(t).width + 20; rr(c, x - w / 2, y - 12, w, 24, 12, bg); c.fillStyle = '#fff'; c.fillText(t, x, y + 1); };
-  PLOT_LIST.forEach(p => { if (p.row === 's') label(zoneName(p.z) + ' 안건', 8 * TS, 38.4 * TS, shade(zoneColor(p.z), -.15)); else label(zoneName(p.z), (p.x0 + p.x1 + 1) / 2 * TS, p.y0 * TS + 18, shade(zoneColor(p.z), -.25)); });
-  if (ZONES.some(z => z.row === 'd')) label('🗂️ 업무지원팀', 22 * TS, 12 * TS + 4, 'rgba(60,45,35,.8)');
+  PLOTS.forEach(p => { const cx = (p.x0 + p.x1 + 1) / 2 * TS, cy = (p.y0 + p.y1 + 1) / 2 * TS;
+    c.save(); c.globalAlpha = .18; c.font = '64px ' + getComputedStyle(document.body).fontFamily; c.fillText(ZONES[p.z].icon, cx, cy + 6); c.restore();
+    c.font = '800 15px ' + getComputedStyle(document.body).fontFamily;
+    label(zoneName(p.z), cx, p.y0 * TS + 18, shade(zoneColor(p.z), -.25)); });
   label('🗳️ 투표소', 36 * TS, (22 + OY) * TS + 14, 'rgba(47,163,154,.9)');
   label('🎤 무대', 4.2 * TS, (23.5 + OY) * TS, 'rgba(196,90,60,.9)');
   label('⛲ 광장', 22 * TS, (31 + OY) * TS - 4, 'rgba(120,95,60,.75)');
@@ -605,7 +617,7 @@ const S = {
   players: {}, pos: {}, posts: {}, polls: {}, votes: {}, comments: {}, likes: {}, chat: {},
   notice: null, others: {}, bubbles: {}, path: null, pendingOpen: null, modal: null,
   dyn: new Set(), objects: [], near: null, sideTab: 'posts', sideOpen: false, chatSeen: null, summonSeen: undefined,
-  noticeDismissed: null, lastChatSend: 0, board: false, view: 'follow'
+  noticeDismissed: null, lastChatSend: 0, board: false, view: 'follow', curZone: -1, zoneObj: null
 };
 const store = FIREBASE_CONFIG ? localStorage : sessionStorage; // 데모는 탭마다 다른 사람
 let uid = store.getItem('evalplaza-uid');
@@ -614,7 +626,7 @@ const me = { x: SPOTS.plaza[0] * TS + 16, y: SPOTS.plaza[1] * TS + 20, dir: 0, m
 
 function rebuildObjects() {
   const objs = [], dyn = new Set();
-  for (const [id, p] of sortedEntries(S.posts)) { const sl = p && p.slot >= 0 && PLOTS[p.zone | 0]?.slots[p.slot]; if (!sl) continue; const [tx, ty] = sl; objs.push({ kind: 'post', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 6 }); dyn.add(tx + ',' + ty); }
+  // 게시물은 지도에 게시판으로 놓지 않고, 방(구역)에 들어가면 한꺼번에 보여요
   for (const [id, p] of sortedEntries(S.polls)) if (p && !p.draft && p.slot >= 0 && POLL_SLOTS[p.slot]) { const [tx, ty] = POLL_SLOTS[p.slot]; objs.push({ kind: 'poll', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 10 }); dyn.add(tx + ',' + ty); }
   objs.push({ kind: 'notice', id: 'notice', tx: 8, ty: NY, tiles: NOTICE_TILES, cx: 8 * TS + 16, cy: NY * TS + 4 });
   NOTICE_TILES.forEach(([x, y]) => dyn.add(x + ',' + y));
@@ -788,6 +800,17 @@ function badge(c, x, y, text, bg) {
   c.font = '800 10px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
   const w = Math.max(18, c.measureText(text).width + 10); rr(c, x - w / 2, y - 9, w, 18, 9, bg); c.fillStyle = '#fff'; c.fillText(text, x, y + .5);
 }
+let zCache = null, zCacheT = 0;
+function drawRoomBadges(c, list) {
+  const now = performance.now();
+  if (!zCache || now - zCacheT > 500) { zCacheT = now; zCache = ZONES.map((_, z) => zoneStats(z)); }
+  const ppl = new Array(ZONES.length).fill(0);
+  for (const a of list) { const z = zoneAt(a.x, a.y - 6); if (z >= 0) ppl[z]++; }
+  c.font = '800 12px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+  PLOTS.forEach(p => { const st = zCache[p.z]; const t = `📋 ${st.posts}  💬 ${st.comments}` + (ppl[p.z] ? `  👥 ${ppl[p.z]}` : '');
+    const cx = (p.x0 + p.x1 + 1) / 2 * TS, y = p.y1 * TS + 14, w = c.measureText(t).width + 16;
+    rr(c, cx - w / 2, y - 10, w, 20, 10, ppl[p.z] ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.75)'); c.fillStyle = '#3b2f2a'; c.fillText(t, cx, y + .5); });
+}
 function drawObjects(c, t) {
   for (const o of S.objects) {
     const x = o.tx * TS, y = o.ty * TS, near = S.near === o;
@@ -835,6 +858,7 @@ function render(time) {
   for (const [id, o] of Object.entries(S.others)) { if (!S.players[id] || id === uid) continue; list.push({ id, x: o.x, y: o.y, dir: o.dir, moving: o.moving, info: S.players[id] }); }
   if (S.joined) list.push({ id: uid, x: me.x, y: me.y, dir: me.dir, moving: me.moving, info: { n: me.name, ...me.look, a: S.isAdmin ? 1 : 0 }, me: true });
   list.sort((a, b) => a.y - b.y);
+  drawRoomBadges(ctx, list);
   const pad = 60;
   for (const a of list) { if (a.x < cam.x - pad || a.x > cam.x + VW + pad || a.y < cam.y - pad || a.y > cam.y + VH + pad) continue;
     drawAvatar(ctx, a.x, a.y, a.info, a.dir, t + (a.id.charCodeAt(1) || 0), a.moving, !!a.info.a); drawName(ctx, a.x, a.y, String(a.info.n || '?'), !!a.info.a, !!a.me); }
@@ -881,12 +905,20 @@ function update(dt, nowMs) {
   }
   let best = null, bd = 60;
   for (const o of S.objects) { const d = Math.hypot(o.cx - me.x, o.cy - (me.y - 10)); if (d < bd) { bd = d; best = o; } }
+  const zNow = zoneAt(me.x, me.y - 6);
+  if (!best && zNow >= 0) best = S.zoneObj?.id === zNow ? S.zoneObj : (S.zoneObj = { kind: 'zone', id: zNow });
+  if (zNow !== S.curZone) { // 방에 새로 들어왔을 때
+    const prev = S.curZone; S.curZone = zNow;
+    if (zNow >= 0 && ZONE_AUTO_OPEN && !S.modal && !S.path) openZone(zNow);
+    if (zNow >= 0 && prev !== zNow) { const h = $('hint'); h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); }
+  }
   if (best !== S.near) { S.near = best; updateHint(); }
   const s = posStr();
   if (s !== lastSent && nowMs - lastSentT > 200) { S.db.set('pos/' + uid, s); lastSent = s; lastSentT = nowMs; }
 }
 function faceTo(o) { const dx = o.cx - me.x, dy = o.cy - me.y; me.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
 function objLabel(o) {
+  if (o.kind === 'zone') { const st = zoneStats(o.id); return `${zoneName(o.id)} · 게시물 ${st.posts} · 💬 ${st.comments}`; }
   if (o.kind === 'post') return '📋 ' + (S.posts[o.id]?.title || '게시물');
   if (o.kind === 'poll') return '🗳️ ' + (S.polls[o.id]?.q || '투표');
   return '📢 공지 게시판';
@@ -894,7 +926,8 @@ function objLabel(o) {
 function updateHint() {
   const h = $('hint');
   if (!S.joined || !S.near || S.modal) { h.classList.add('hidden'); return; }
-  h.replaceChildren(el('kbd', { text: IS_TOUCH ? '👆' : 'Space' }), objLabel(S.near) + (IS_TOUCH ? ' 눌러서 열기' : ' 열기')); h.classList.remove('hidden');
+  const isZ = S.near.kind === 'zone'; h.classList.toggle('zone', isZ); h.style.setProperty('--zc', isZ ? zoneColor(S.near.id) : '');
+  h.replaceChildren(el('kbd', { text: IS_TOUCH ? '👆' : 'Space' }), objLabel(S.near) + (isZ ? '  들어가기' : IS_TOUCH ? ' 눌러서 열기' : ' 열기')); h.classList.remove('hidden');
 }
 $('hint').addEventListener('click', () => S.near && openObj(S.near));
 function interpOthers(dt) {
@@ -915,9 +948,11 @@ cv.addEventListener('pointerdown', e => {
   const hit = S.objects.find(o => o.kind === 'notice' ? (wx > 7 * TS - 6 && wx < 10 * TS + 6 && wy > NY * TS - 22 && wy < (NY + 1) * TS + 2) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
   if (hit) { if (S.view === 'all') openObj(hit); else goToObj(hit); return; }
   const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
+  const zc = (tx >= 0 && ty >= 0 && tx < MW && ty < MH) ? ZG[ty * MW + tx] : -1;
+  if (zc >= 0 && (S.view === 'all' || zoneAt(me.x, me.y - 6) === zc)) { openZone(zc); return; }
   if (!walkable(tx, ty)) return;
   const p = findPath(Math.floor(me.x / TS), Math.floor((me.y - 6) / TS), new Set([tx + ',' + ty]));
-  if (p) { S.path = p; S.pendingOpen = null; }
+  if (p) { S.path = p; S.pendingOpen = zc >= 0 ? { kind: 'zone', id: zc, cx: tx * TS + 16, cy: ty * TS + 16 } : null; } // 방을 눌렀으면 도착해서 바로 열기
 });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (closeLink()) return; if (S.modal) closeModal(); else if (typing()) document.activeElement.blur(); return; }
@@ -956,7 +991,7 @@ function subscribe() {
     if (t && t !== S.summonSeen) { S.summonSeen = t; if (S.joined) { if (S.modal?.kind !== 'live') closeModal(true); placeNear(SPOTS.stage[0], SPOTS.stage[1], 3); me.dir = 3; toast('📣 관리자가 모두를 무대 앞으로 불렀어요!'); } }
   });
 }
-function refreshSideAndModal(kind) { if (S.sideOpen) renderSide(); if (S.modal && (S.modal.kind === kind || S.modal.kind === 'admin')) S.modal.refresh(); if (S.near) updateHint(); }
+function refreshSideAndModal(kind) { if (S.sideOpen) renderSide(); if (S.near?.kind === 'zone') updateHint(); if (S.modal && (S.modal.kind === kind || S.modal.kind === 'admin' || (S.modal.kind === 'zone' && kind === 'post'))) S.modal.refresh(); if (S.near) updateHint(); }
 function refreshOnline() { $('online').textContent = Object.keys(S.players).length + '명'; }
 
 // ---------- 채팅 ----------
@@ -1019,7 +1054,7 @@ function renderSide() {
     else ZONES.forEach((zn, z) => {
       const mine = ps.filter(([, p]) => (p.zone | 0) === z); if (!mine.length) return;
       kids.push(el('div', { class: 'zone-h' }, el('span', { class: 'zt', text: zoneName(z), style: `color:${shade(zoneColor(z), -.3)}` }),
-        el('button', { class: 'btn sm ghost', text: '가기', onclick: () => { placeNear(...SPOTS['zone' + z]); if (innerWidth < 640) $('bList').click(); } })));
+        el('button', { class: 'btn sm ghost', text: '가기', onclick: () => { placeNear(...SPOTS['zone' + z], 1); if (innerWidth < 640) $('bList').click(); openZone(z); } })));
       mine.forEach(([id, p]) => kids.push(el('div', { class: 'item', onclick: () => openPost(id) }, el('span', { class: 'dot', style: `background:${zoneColor(z)}` }), el('span', { class: 'tt', text: p.title || '게시물' }), el('span', { class: 'meta', text: '💬 ' + Object.keys(S.comments[id] || {}).length }))));
     });
   } else if (S.sideTab === 'polls') {
@@ -1047,7 +1082,7 @@ function showModal(kind, id, build) {
 function closeModal(force) { if (!S.modal) return; if (force !== true && S.modal.locked && S.modal.locked()) { toast('먼저 투표해 주세요 🙂'); return; } $('modal').classList.remove('live-pop'); S.modal = null; $('modalWrap').classList.add('hidden'); $('modal').replaceChildren(); updateHint(); if (S.joined) refreshLiveBar(); }
 $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) closeModal(); });
 const head = (title, extra) => el('div', { class: 'm-head' }, el('h2', { text: title }), extra || null, el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: closeModal }));
-function openObj(o) { if (o.kind === 'post') openPost(o.id); else if (o.kind === 'poll') openPoll(o.id); else openNotice(); }
+function openObj(o) { if (o.kind === 'zone') openZone(o.id); else if (o.kind === 'post') openPost(o.id); else if (o.kind === 'poll') openPoll(o.id); else openNotice(); }
 
 // ---------- 링크 (자동 링크 + 미리보기 팝업) ----------
 const URL_RE = /(https:\/\/[^\s<>"'`]+)/g;
@@ -1089,12 +1124,47 @@ function closeLink() { if ($('linkWrap').classList.contains('hidden')) return fa
 $('lkClose').addEventListener('click', closeLink);
 $('linkWrap').addEventListener('pointerdown', e => { if (e.target === $('linkWrap')) closeLink(); });
 
+// ---------- 구역(방) 패널: 들어가면 그 구역 게시물을 한꺼번에 훑어보기 ----------
+function zoneStats(z) {
+  const ps = sortedEntries(S.posts).filter(([, p]) => p && (p.zone | 0) === z);
+  return { ps, posts: ps.length, comments: ps.reduce((a, [id]) => a + Object.keys(S.comments[id] || {}).length, 0) };
+}
+function openZone(z) {
+  if (!ZONES[z]) return;
+  const open = new Set();
+  showModal('zone', z, (m, st) => {
+    const col = zoneColor(z);
+    st.refresh = () => {
+      const { ps, posts, comments } = zoneStats(z);
+      const hd = el('div', { class: 'm-head', style: `border-top:6px solid ${col}` },
+        el('div', { style: 'flex:1;min-width:0' }, el('h2', { text: zoneName(z) }), el('div', { class: 'z-sub', text: `게시물 ${posts}개 · 💬 댓글 ${comments}개` })),
+        el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: () => closeModal() }));
+      const cards = ps.map(([pid, p]) => {
+        const cms = sortedEntries(S.comments[pid]); const last = cms[cms.length - 1]?.[1]; const isOpen = open.has(pid);
+        const img = safeImg(p.img);
+        return el('div', { class: 'zcard' + (isOpen ? ' open' : ''), style: `border-left:5px solid ${col}` },
+          el('h3', { onclick: () => { isOpen ? open.delete(pid) : open.add(pid); st.refresh(); } }, el('span', { style: 'flex:1', text: p.title || '게시물' }), el('span', { class: 'z-more', text: isOpen ? '접기 ▴' : '펼치기 ▾' })),
+          /^https:\/\//.test(p.link || '') ? el('button', { class: 'link-card', type: 'button', style: 'margin:4px 0 8px;padding:8px 12px', onclick: () => openLink(p.link) }, el('span', { text: '🔗' }), el('span', { class: 'lc-u', text: shortUrl(p.link) })) : null,
+          img && isOpen ? el('img', { class: 'post-img', src: img, alt: '', style: 'max-height:40vh' }) : null,
+          p.body ? el('div', { class: 'zb', onclick: () => { if (!isOpen) { open.add(pid); st.refresh(); } } }, ...linkify(p.body)) : null,
+          last ? el('div', { class: 'z-last' }, el('b', { text: (last.n || '?') + ' ' }), String(last.m || '').slice(0, 80)) : null,
+          el('div', { class: 'zf' }, el('span', { class: 'meta', text: cms.length ? `💬 댓글 ${cms.length}개` : '아직 댓글이 없어요' }),
+            el('button', { class: 'btn sm primary', text: cms.length ? '💬 댓글 보기·쓰기' : '✍️ 첫 댓글 쓰기', onclick: () => openPost(pid, z) })));
+      });
+      m.replaceChildren(hd, el('div', { class: 'm-body z-body' },
+        ...(cards.length ? cards : [el('div', { class: 'empty', text: '아직 이 구역에 게시물이 없어요.' })]),
+        S.isAdmin ? el('button', { class: 'btn ghost', style: 'width:100%;margin-top:4px', text: '+ 이 구역에 게시물 올리기', onclick: () => openAdmin('post', { zone: z }) }) : null));
+    };
+    st.refresh();
+  });
+}
+
 // ---------- 게시물 ----------
-function openPost(pid) {
+function openPost(pid, backZone) {
   if (!S.posts[pid]) return;
   showModal('post', pid, (m, st) => {
     const p = S.posts[pid];
-    const titleH = head(p.title || '게시물');
+    const titleH = head(p.title || '게시물', backZone != null ? el('button', { class: 'btn sm', text: '← 구역으로', onclick: () => openZone(backZone) }) : null);
     titleH.querySelector('h2').style.borderLeft = `6px solid ${zoneColor(p.zone | 0)}`; titleH.querySelector('h2').before(el('span', { class: 'badge', style: `background:${zoneColor(p.zone | 0)};color:#fff;margin-top:4px`, text: zoneName(p.zone | 0) })); titleH.querySelector('h2').style.paddingLeft = '10px';
     const body = el('div', { class: 'm-body' });
     const content = el('div');
@@ -1324,7 +1394,7 @@ function loadSeed() {
   const now = Date.now(); let n = 0, m = 0;
   SEED.posts.forEach((p, k) => {
     const z = ZONES.findIndex(zz => zz.name === p.zone); if (z < 0) return;
-    const slot = p.slot < (PLOTS[z]?.slots.length || 0) ? p.slot : -1;
+    const slot = -1; // 지도에 게시판을 놓지 않아요(방에 들어가면 보여요)
     S.db.set(`posts/seed_${z}_${p.slot}`, { title: p.title, body: p.body, zone: z, slot, seed: 1, t: now + k }); n++;
   });
   SEED.polls.forEach((q, k) => { const id = 'seedpoll_' + String(k + 1).padStart(2, '0'); if (S.polls[id]) return; S.db.set('polls/' + id, { q: q.q, opts: q.opts, multi: q.multi ? 1 : 0, draft: 1, slot: -1, t: now + k }); m++; });
@@ -1347,7 +1417,7 @@ function setBoard(on) {
   resize();
 }
 $('bBoard').addEventListener('click', () => setBoard(!S.board));
-$('bView').addEventListener('click', () => { S.view = S.view === 'all' ? 'follow' : 'all'; setBoard(true); });
+$('bView').addEventListener('click', () => { S.view = S.view === 'all' ? 'follow' : 'all'; setBoard(true); setChatMin(S.view === 'all'); });
 let qrLib = null;
 $('bQR').addEventListener('click', async () => {
   const url = location.href.split('#')[0];
@@ -1387,11 +1457,11 @@ function launchDraft(qid, data) { // 준비된 투표를 즉석 투표로 띄우
   toast('📣 모두에게 투표 창을 띄웠어요!');
 }
 function freeSlot(items, n) { const used = new Set(Object.values(items).map(p => p && p.slot)); for (let i = 0; i < n; i++) if (!used.has(i)) return i; return -1; }
-function openAdmin(tab = 'post') {
+function openAdmin(tab = 'post', pre = {}) {
   if (!S.isAdmin) return;
   showModal('admin', 'admin', (m, st) => {
     const body = el('div', { class: 'm-body' }); m.replaceChildren(head('⚙️ 관리자'), body);
-    let cur = tab; const keep = {};
+    let cur = tab; const keep = { ...pre };
     const tabsRow = () => el('div', { class: 'adm-tabs' }, ...[['post', '📋 게시물 올리기'], ['poll', '🗳️ 투표 만들기'], ['notice', '📢 공지·호출'], ['manage', '🧹 관리·내보내기']].map(([k, l]) =>
       el('button', { class: 'btn sm ' + (cur === k ? 'primary' : 'ghost'), text: l, onclick: () => { cur = k; build(); } })));
     function build() {
@@ -1407,7 +1477,7 @@ function openAdmin(tab = 'post') {
         urlIn.addEventListener('change', showPrev);
         const sws = el('div', { class: 'chips' }, ...ZONES.map((zn, z) => el('button', { class: 'chip' + (keep.zone === z ? ' on' : ''), text: zoneName(z), style: keep.zone === z ? `background:${zoneColor(z)};border-color:${zoneColor(z)}` : '', onclick: () => { keep.zone = z; build(); } })));
         const zonePosts = Object.values(S.posts).filter(q => (q.zone | 0) === keep.zone);
-        const nSlots = PLOTS[keep.zone]?.slots.length || 0, free = freeSlot(zonePosts, nSlots);
+        const nSlots = 99, free = 0;
         body.replaceChildren(tabsRow(),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '제목' }), title),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '내용 (https:// 주소를 쓰면 자동으로 링크가 돼요)' }), txt),
@@ -1419,8 +1489,8 @@ function openAdmin(tab = 'post') {
             const img = keep.img || safeImg(urlIn.value.trim()) || null;
             const lk = linkIn.value.trim(); if (lk && !/^https:\/\//.test(lk)) { toast('링크는 https:// 로 시작해야 해요'); return; }
             S.db.push('posts', { title: t.slice(0, 40), body: txt.value.trim().slice(0, 2000), link: lk ? lk.slice(0, 500) : null, img, zone: keep.zone, slot: freeSlot(zonePosts, nSlots), t: Date.now() });
-            title.value = ''; txt.value = ''; urlIn.value = ''; linkIn.value = ''; keep.img = null; toast(`${zoneName(keep.zone)} 구역에 게시물을 올렸어요 📋`); build();
-          } }), el('span', { style: 'font-size:13px;color:var(--sub)', text: free < 0 ? '이 구역 게시판 자리가 꽉 찼어요 — 목록에서만 보여요' : `${zoneName(keep.zone)} 빈자리 ${Math.max(0, nSlots - zonePosts.length)}개` })));
+            title.value = ''; txt.value = ''; urlIn.value = ''; linkIn.value = ''; keep.img = null; toast(`${zoneName(keep.zone)} 방에 게시물을 올렸어요 📋`); build();
+          } }), el('span', { style: 'font-size:13px;color:var(--sub)', text: `${zoneName(keep.zone)} 방에 지금 게시물 ${zonePosts.length}개` })));
         showPrev();
       } else if (cur === 'poll') {
         const q = keep.q || el('input', { type: 'text', maxlength: '60', placeholder: '예) 이번 학기 가장 기억에 남는 활동은?' });
