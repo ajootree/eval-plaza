@@ -256,6 +256,7 @@ body.board-mode .z-tabs .tab{font-size:17px}
 .ov.nm{font-size:calc(12.5px * var(--k));font-weight:800;color:#fff;background:rgba(30,22,18,.8);padding:2px 7px;border-radius:999px;transform:translate(-50%,0)}
 .ov.nm.me{background:rgba(255,122,89,.94)}.ov.nm.ad:not(.me){color:#ffd43b}
 .ov.bb{background:#fff;color:#2b211d;font-size:calc(13.5px * var(--k));font-weight:600;line-height:1.35;padding:5px 9px;border-radius:10px;white-space:normal;width:max-content;max-width:calc(170px * var(--k));transform:translate(-50%,-100%);box-shadow:0 2px 8px rgba(0,0,0,.18);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.ov.ck{color:#fdfdf5;font-family:inherit;font-size:calc(12.5px * min(var(--k), 1.15));font-weight:800;width:94px;white-space:normal;word-break:keep-all;text-align:center;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 0 1px rgba(255,255,255,.4)}
 .ov.pt{color:#fff;font-size:13px;font-weight:700;width:196px;white-space:normal;text-align:center;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .ov.tg.pres{font-size:calc(16px * var(--k));padding:6px 14px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .ov.nt{color:#fff;font-size:calc(12.5px * var(--k));font-weight:700;width:180px;white-space:normal;text-align:center;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -862,7 +863,7 @@ function rebuildObjects() {
     const [gx, gy] = CUR.guest; objs.push({ kind: 'guest', id: CUR.z, tx: gx, ty: gy, w: 3, tiles: [[gx - 1, gy], [gx, gy], [gx + 1, gy]], cx: gx * TS + 16, cy: gy * TS + 6 }); [-1, 0, 1].forEach(d => dyn.add((gx + d) + ',' + gy));
     if (CUR.presAt) { const [px, py] = CUR.presAt, tl = [-3, -2, -1, 0, 1, 2, 3].map(d => [px + d, py]); objs.push({ kind: 'pres', id: CUR.z, tx: px, ty: py, w: 7, hw: 80, top: 86, tiles: tl, cx: px * TS + 16, cy: py * TS + 4 }); tl.forEach(([x, y]) => dyn.add(x + ',' + y)); }
     zonePosts(CUR.z).forEach(([id], k) => { const sl = CUR.slots[k]; if (!sl) return; const [tx, ty] = sl;
-      objs.push({ kind: 'post', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 6 }); dyn.add(tx + ',' + ty); });
+      objs.push({ kind: 'post', id, tx, ty, hw: 22, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 6 }); dyn.add(tx + ',' + ty); });
   } else {
     for (const [id, p] of sortedEntries(S.polls)) if (p && !p.draft && p.slot >= 0 && POLL_SLOTS[p.slot]) { const [tx, ty] = POLL_SLOTS[p.slot]; objs.push({ kind: 'poll', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 10 }); dyn.add(tx + ',' + ty); }
     objs.push({ kind: 'notice', id: 'notice', tx: NX + NW / 2, ty: NY, hw: (NW / 2 - 1) * TS, tiles: NOTICE_TILES, cx: (NX + NW / 2) * TS, cy: NY * TS + 4 });
@@ -1128,15 +1129,15 @@ function drawSnow(c, t) { // 화면 위로 살살 내리는 눈 (가벼움)
 function drawObjects(c, t) {
   for (const o of S.objects) {
     const x = o.tx * TS, y = o.ty * TS, near = S.near === o;
-    if (o.kind === 'post') {
+    if (o.kind === 'post') { // 활동 게시판: 작은 칠판 (제목은 글자 레이어에서 분필 글씨로)
       const p = S.posts[o.id]; if (!p) continue; const col = zoneColor(p.zone | 0);
-      if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
-      c.fillStyle = '#7a5536'; c.fillRect(x + 4, y + 16, 4, 14); c.fillRect(x + 24, y + 16, 4, 14);
-      rr(c, x - 8, y - 16, 48, 38, 6, '#8b5e3c'); c.shadowBlur = 0;
-      rr(c, x - 5, y - 13, 42, 32, 3, '#ecd0a0'); c.fillStyle = col; c.fillRect(x - 5, y - 13, 42, 8);
-      c.fillStyle = '#fff'; c.fillRect(x - 1, y - 1, 15, 13); c.fillStyle = '#fff6b3'; c.fillRect(x + 18, y, 14, 11);
-      c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + 1, y + 3, 10, 1.5); c.fillRect(x + 1, y + 7, 8, 1.5);
-      if (safeImg(p.img)) { c.fillStyle = '#9ad0f5'; c.fillRect(x + 20, y + 2, 10, 7); }
+      c.fillStyle = '#6b4a2f'; c.fillRect(x - 24, y + 14, 5, 17); c.fillRect(x + 51, y + 14, 5, 17);
+      if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 18; }
+      rr(c, x - 38, y - 32, 108, 54, 6, '#8b5e3c'); c.shadowBlur = 0;
+      rr(c, x - 34, y - 28, 100, 46, 3, '#2f5d46'); c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(x - 34, y - 28, 100, 16);
+      c.fillStyle = col; c.fillRect(x - 34, y - 28, 100, 3);
+      rr(c, x - 30, y + 19, 92, 4, 2, '#a5754c'); c.fillStyle = '#fff'; c.fillRect(x + 40, y + 16, 9, 3); c.fillStyle = '#ffd8a8'; c.fillRect(x + 28, y + 16, 7, 3); // 분필 받침
+      if (safeImg(p.img)) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x + 50, y - 22, 12, 9); c.fillStyle = '#2f5d46'; c.fillRect(x + 52, y - 19, 3, 3); }
     } else if (o.kind === 'pres') { // 발표 판: 7칸짜리 큰 화면 (은은하게 반짝)
       const col = zoneColor(o.id), pulse = .5 + .5 * Math.sin(t / 420);
       c.fillStyle = '#5c4033'; c.fillRect(x - 72, y + 2, 7, 28); c.fillRect(x + 97, y + 2, 7, 28); rr(c, x - 84, y + 26, 200, 6, 3, '#6b4a2f');
@@ -1207,8 +1208,8 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
   for (const o of S.objects) {
     const x = o.tx * TS, y = o.ty * TS;
     if (o.kind === 'post') { const p = S.posts[o.id]; if (!p) continue;
-      ovEl('ovs tg', x + 16, y - 25, p.title || '게시물').title = p.title || '';
-      const b = ovEl('ovs bd', x + 38, y - 3, '', `background:${zoneColor(p.zone | 0)}`); ovDyn.push([b, () => '💬' + Object.keys(S.comments[o.id] || {}).length]);
+      ovEl('ovs ck', x + 16, y - 5, p.title || '게시물').title = p.title || '';
+      const b = ovEl('ovs bd', x + 66, y - 32, '', `background:${zoneColor(p.zone | 0)}`); ovDyn.push([b, () => '💬' + Object.keys(S.comments[o.id] || {}).length]);
     } else if (o.kind === 'pres') { const col = zoneColor(o.id);
       ovEl('ovs tg big pres', x + 16, y - 80, '📽️ 발표 판', `background:${shade(col, -.15)}`);
       const n = ovEl('ovs pt', x + 16, y - 30, ''); ovDyn.push([n, () => { const L = presList(o.id); return L.length ? `자료 ${L.length}개 · ${L.map(([, p]) => p.title || '발표 자료').join(' · ')}` : '눌러서 발표 자료(글·사진·링크)를 올려 주세요'; }]);
@@ -1349,7 +1350,7 @@ cv.addEventListener('pointerdown', e => {
   if (!S.joined || S.modal || PINCH.on) return;
   if (typing()) document.activeElement.blur();
   const wx = e.clientX / ZOOM + cam.x, wy = e.clientY / ZOOM + cam.y;
-  const hit = S.objects.find(o => o.kind === 'notice' ? (wx > NX * TS - 8 && wx < (NX + NW) * TS + 8 && wy > NY * TS - 62 && wy < (NY + 1) * TS + 2) : o.w ? (wx > (o.tx - (o.w - 1) / 2) * TS - 6 && wx < (o.tx + (o.w + 1) / 2) * TS + 6 && wy > o.ty * TS - (o.top || 44) && wy < o.ty * TS + 32) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
+  const hit = S.objects.find(o => o.kind === 'notice' ? (wx > NX * TS - 8 && wx < (NX + NW) * TS + 8 && wy > NY * TS - 62 && wy < (NY + 1) * TS + 2) : o.w ? (wx > (o.tx - (o.w - 1) / 2) * TS - 6 && wx < (o.tx + (o.w + 1) / 2) * TS + 6 && wy > o.ty * TS - (o.top || 44) && wy < o.ty * TS + 32) : o.kind === 'post' ? (wx > o.tx * TS - 40 && wx < o.tx * TS + 72 && wy > o.ty * TS - 36 && wy < o.ty * TS + 32) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
   const now2 = performance.now(), dbl = (k) => { const d = TAP.k === k && now2 - TAP.t < 400; TAP.k = d ? null : k; TAP.t = now2; return d; }; // 두 번 누르면 바로 열기
   if (hit) { if (S.view === 'all' || dbl(hit.kind + hit.id)) { S.path = null; S.pendingOpen = null; faceTo(hit); openObj(hit); } else goToObj(hit); return; }
   const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
