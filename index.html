@@ -366,6 +366,7 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 #presShow .ps-imgs{display:flex;gap:1.5vw;justify-content:center;flex-wrap:wrap;width:100%}
 #presShow img{max-width:100%;max-height:58vh;border-radius:14px;background:#fff;object-fit:contain}
 #presShow .ps-imgs.multi img{max-width:46%;max-height:44vh}
+#presShow .ps-imgs.many img{max-width:31%;max-height:34vh}
 #presShow .ps-tx{font-size:clamp(17px,2.2vw,32px);line-height:1.55;white-space:pre-wrap;max-width:1100px;width:100%}
 #presShow .ps-tx .lnk{font-size:inherit;color:#8cc8ff}
 #presShow .ps-nav{display:flex;justify-content:center;align-items:center;gap:14px;padding:12px;background:rgba(0,0,0,.25)}
@@ -1634,7 +1635,7 @@ function presShow(z, i) {
     box.replaceChildren(
       el('div', { class: 'ps-top', style: `border-bottom:4px solid ${zoneColor(PS.z)}` }, el('span', { text: `📽️ ${zoneName(PS.z)} 발표 판` }), el('span', { class: 'sp' }), el('span', { text: `${PS.i + 1} / ${L.length}` }), el('button', { text: '✕ 닫기', onclick: presClose })),
       el('div', { class: 'ps-body' }, ...[el('h1', { text: p.title || '발표 자료' }), el('div', { class: 'ps-who', text: p.n || '' }),
-        ims.length ? el('div', { class: 'ps-imgs' + (ims.length > 1 ? ' multi' : '') }, ...ims.map(im => el('img', { src: im, alt: '' }))) : null,
+        ims.length ? el('div', { class: 'ps-imgs' + (ims.length > 1 ? ' multi' : '') + (ims.length > 4 ? ' many' : '') }, ...ims.map(im => el('img', { src: im, alt: '' }))) : null,
         p.body ? el('div', { class: 'ps-tx' }, ...linkify(p.body)) : null,
         /^https:\/\//.test(p.link || '') ? el('button', { class: 'ps-link', style: 'font:inherit;font-weight:800;font-size:clamp(16px,1.8vw,24px);border:0;border-radius:14px;padding:12px 22px;cursor:pointer', text: '🔗 링크 열기 · ' + shortUrl(p.link), onclick: () => openLink(p.link) }) : null].filter(Boolean)),
       el('div', { class: 'ps-nav' }, el('button', { text: '◀ 이전', disabled: PS.i === 0, onclick: () => { PS.i--; PS.render(); } }), el('button', { text: '다음 ▶', disabled: PS.i >= L.length - 1, onclick: () => { PS.i++; PS.render(); } })));
