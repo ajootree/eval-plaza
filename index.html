@@ -928,6 +928,7 @@ function resize() {
   ZOOM = S.view === 'all' ? Math.min(innerWidth / WW, (innerHeight - 10) / WH)  // 전체 보기: 지도 전체가 한 화면에
     : S.board ? clamp(innerWidth / 1400, 1, 1.6)                                   // 칠판 모드: 크게
     : innerWidth < 640 ? 0.78 : 1;
+  if (S.view !== 'all' && CUR?.kind === 'room') ZOOM = Math.max(ZOOM, Math.min(1.7, innerWidth / WW, (innerHeight - 20) / WH * 1.15)); // 방 안: 여백 없이 크게
   if (S.view !== 'all') ZOOM *= UZ.v;                                          // 손가락·휠·＋－ 로 확대/축소
   document.getElementById('ovw')?.style.setProperty('--k', String(clamp(Math.pow(1 / ZOOM, .6), 1, 1.45))); // 작게 보일수록 글씨는 덜 작아지게
   const zl = $('zoomLv'); if (zl) zl.textContent = Math.round(UZ.v * 100) + '%';
