@@ -183,6 +183,27 @@ label.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:p
 .help-list{line-height:1.9;font-size:15px;padding-left:18px;margin:0}
 kbd.k{background:#f3e8dc;border-radius:6px;padding:1px 7px;font-family:inherit;font-weight:700;font-size:13px}
 
+/* 전자칠판 모드 (관리자 발표 화면) */
+body.board-mode #modal{width:min(1240px,96vw);max-height:94vh;max-height:94dvh}
+body.board-mode .m-head h2{font-size:30px}
+body.board-mode .post-body{font-size:22px;line-height:1.7}
+body.board-mode .cm .tx{font-size:20px}
+body.board-mode .cm .who{font-size:16px}
+body.board-mode .cm .av{width:40px;height:40px;font-size:17px}
+body.board-mode .cm-title{font-size:20px}
+body.board-mode .live-q{font-size:36px}
+body.board-mode .live-kicker{font-size:17px}
+body.board-mode .m-body.live .opt{font-size:26px;padding:20px 22px}
+body.board-mode .opt .num{font-size:22px}
+body.board-mode .opt .mark{width:28px;height:28px}
+body.board-mode .poll-meta{font-size:18px}
+body.board-mode .names span{font-size:17px;padding:5px 12px}
+body.board-mode .prog{height:18px}
+body.board-mode #chatLog{height:260px;font-size:17px}
+body.board-mode #chat{width:min(440px,40vw)}
+body.board-mode #liveBar,body.board-mode #banner{font-size:20px}
+body.board-mode .item .tt{font-size:16px}
+
 /* 즉석 투표 */
 #liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
 body.live-on #banner{top:114px}
@@ -251,7 +272,11 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
   <div class="hud-btns">
     <button class="btn" id="bList">📋 목록</button>
     <button class="btn" id="bHelp">❓</button>
-    <button class="btn admin hidden" id="bAdmin">⚙️ 관리자</button>
+    <button class="btn hidden adm-only board-only" id="bView">🗺️ 전체 보기</button>
+    <button class="btn hidden adm-only board-only" id="bQR">📱 입장 QR</button>
+    <button class="btn hidden adm-only" id="bBoard">📺 칠판 모드</button>
+    <button class="btn admin hidden adm-only" id="bLive">📣 투표</button>
+    <button class="btn admin hidden adm-only" id="bAdmin">⚙️ 관리자</button>
   </div>
 </div>
 
@@ -338,16 +363,24 @@ const FIREBASE_CONFIG = {
 const ADMIN_PIN   = "1234";            // 관리자 비밀번호 (꼭 바꾸세요)
 const EVENT_TITLE = "학기말 평가회 광장"; // 화면 위쪽 제목
 const ROOM_ID     = "test-2026";        // 새 행사를 열 때 이름만 바꾸면 빈 공간이 새로 생겨요
-// 게시판 마을 구역 (최대 12개, 위·아래 두 줄로 자동 배치 / 구역마다 게시판 4개 자리)
+// 게시판 구역 — row: 'g' 윗줄(학년) · 'd' 가운데 줄(업무지원팀 부서) · 'r' 아랫줄(실) · 's' 무대(전체 협의)
+// 같은 줄 안에서는 순서대로 자동 배치돼요. 이름·아이콘·색은 자유롭게 바꿔도 돼요.
 const ZONES = [
-  { name: '1학년', icon: '🌱' }, { name: '2학년', icon: '🌼' }, { name: '3학년', icon: '🍀' },
-  { name: '4학년', icon: '🌳' }, { name: '5학년', icon: '🚀' }, { name: '6학년', icon: '🎓' },
-  { name: '업무지원팀', icon: '🗂️' }, { name: '영양·보건·특수', icon: '💚' }, { name: '유치원', icon: '🧸' },
-  { name: '도서실', icon: '📚' }, { name: '늘봄학교', icon: '🌞' }
+  { name: '1학년', icon: '🌱', row: 'g', color: '#ff8787' }, { name: '2학년', icon: '🌼', row: 'g', color: '#ffa94d' },
+  { name: '3학년', icon: '🍀', row: 'g', color: '#e6b800' }, { name: '4학년', icon: '🌳', row: 'g', color: '#51cf66' },
+  { name: '5학년', icon: '🚀', row: 'g', color: '#4dabf7' }, { name: '6학년', icon: '🎓', row: 'g', color: '#9775fa' },
+  { name: '교무혁신부', icon: '🏫', row: 'd', color: '#5c7cfa' }, { name: '교육연구부', icon: '📖', row: 'd', color: '#7950f2' },
+  { name: '창의융합부', icon: '💻', row: 'd', color: '#15aabf' }, { name: '생활자치부', icon: '🤝', row: 'd', color: '#f76707' },
+  { name: '체육교육부', icon: '⚽', row: 'd', color: '#37b24d' }, { name: '안전과학부', icon: '🧪', row: 'd', color: '#e8590c' },
+  { name: '교육복지부', icon: '💝', row: 'd', color: '#d6336c' },
+  { name: '보건실', icon: '🩺', row: 'r', color: '#20c997' }, { name: '어깨동무실', icon: '🫂', row: 'r', color: '#f06595' },
+  { name: '급식실', icon: '🍚', row: 'r', color: '#fd7e14' }, { name: '유치원', icon: '🧸', row: 'r', color: '#fab005' },
+  { name: '도서실', icon: '📚', row: 'r', color: '#3bc9db' }, { name: '늘봄학교', icon: '🌞', row: 'r', color: '#e8a33d' },
+  { name: '전체 협의', icon: '♣', row: 's', color: '#c2255c' }
 ];
 // ================================================================
 
-const TS = 32, MW = 44, MH = 39, WW = MW * TS, WH = MH * TS;
+const TS = 32, MW = 44, MH = 52, WW = MW * TS, WH = MH * TS;
 const SPEED = 150;
 const COLORS = ['#ff7b7b','#ffa94d','#f2c230','#5bc46d','#4dabf7','#9775fa','#f783ac','#6c757d','#20c997','#a0522d','#1c3d5a','#f8f9fa'];
 const SKINS = ['#ffe3c4','#f8d0a8','#eab88f','#c98d62','#8d5a3b','#a5d8ff','#b2f2bb','#d0bfff','#ffc9de','#ffe066','#ced4da'];
@@ -366,7 +399,7 @@ const lookOf = o => { const l = {}; for (const k in LOOK_KEYS) l[k] = clamp((o &
 const POST_COLORS = ['#ff7a59','#2fa39a','#4dabf7','#9775fa','#f2a20c','#e64980'];
 const ZONE_COLORS = ['#ff8787','#ffa94d','#e6b800','#51cf66','#4dabf7','#9775fa','#20c997','#f06595','#fd7e14','#3bc9db','#e8a33d','#94d82d'];
 const zoneName = z => ZONES[z] ? ZONES[z].icon + ' ' + ZONES[z].name : '기타';
-const zoneColor = z => ZONE_COLORS[z % ZONE_COLORS.length] || POST_COLORS[0];
+const zoneColor = z => ZONES[z]?.color || ZONE_COLORS[z % ZONE_COLORS.length] || POST_COLORS[0];
 
 const $ = id => document.getElementById(id);
 function el(tag, attrs = {}, ...kids) {
@@ -483,33 +516,41 @@ const G = new Uint8Array(MW * MH); // 0 잔디 1 나무바닥 2 돌바닥 3 무�
 const SOLID_T = new Set([5, 6, 7]);
 const fill = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * MW + x] = t; };
 const tileAt = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) ? 6 : G[y * MW + x];
-// 게시판 마을 구역 배치 (위 줄 / 아래 줄)
+// 게시판 구역 배치
+const OY = 13; // 아래쪽(무대·광장·투표소)이 내려간 만큼
 const PLOTS = (() => {
-  const n = Math.min(ZONES.length, 12), top = Math.ceil(n / 2), rows = [top, n - top], out = [];
-  rows.forEach((cnt, r) => { if (!cnt) return;
-    const w = Math.min(9, Math.floor((41 - (cnt - 1)) / cnt)), total = cnt * w + (cnt - 1), sx = 2 + Math.floor((41 - total) / 2), y0 = r === 0 ? 2 : 12;
-    for (let i = 0; i < cnt; i++) { const x0 = sx + i * (w + 1), x1 = x0 + w - 1, y1 = y0 + 7;
-      out.push({ z: out.length, x0, y0, x1, y1, slots: [[x0 + 1, y0 + 2], [x1 - 1, y0 + 2], [x0 + 1, y0 + 5], [x1 - 1, y0 + 5]] }); } });
+  const out = [];
+  const ROWS = { g: { y0: 2, h: 8, max: 6 }, d: { y0: 13, h: 10, max: 7 }, r: { y0: 25, h: 8, max: 6 } };
+  for (const [key, R0] of Object.entries(ROWS)) {
+    const zs = ZONES.map((z, i) => ({ z, i })).filter(o => o.z.row === key).slice(0, R0.max), cnt = zs.length; if (!cnt) continue;
+    const w = Math.min(9, Math.floor((41 - (cnt - 1)) / cnt)), total = cnt * w + (cnt - 1), sx = 2 + Math.floor((41 - total) / 2);
+    zs.forEach(({ i }, k) => { const x0 = sx + k * (w + 1), x1 = x0 + w - 1, y0 = R0.y0, y1 = y0 + R0.h - 1;
+      const slots = key === 'd' ? [[x0 + (w >> 1), y0 + 2], [x0 + (w >> 1), y0 + 5], [x0 + (w >> 1), y0 + 8]]
+        : [[x0 + 1, y0 + 2], [x1 - 1, y0 + 2], [x0 + 1, y0 + 5], [x1 - 1, y0 + 5]];
+      out[i] = { z: i, x0, y0, x1, y1, slots, row: key }; });
+  }
+  ZONES.forEach((z, i) => { if (z.row === 's' && !out[i]) out[i] = { z: i, x0: 3, y0: 39, x1: 12, y1: 48, row: 's', slots: [[4, 40], [8, 40], [12, 40], [4, 44], [8, 44], [12, 44]] }; });
   return out;
 })();
+const PLOT_LIST = PLOTS.filter(Boolean);
 (function buildMap() {
   fill(0, 0, MW - 1, MH - 1, 0);
   for (let x = 0; x < MW; x++) { G[x] = 7; G[(MH - 1) * MW + x] = 7; }
   for (let y = 0; y < MH; y++) { G[y * MW] = 7; G[y * MW + MW - 1] = 7; }
-  fill(1, 10, 42, 11, 4); fill(1, 20, 42, 21, 4);                           // 마을 길
-  PLOTS.forEach(p => fill(p.x0, p.y0, p.x1, p.y1, 2));                       // 구역 바닥
-  fill(20, 22, 23, 23, 4);                                                   // 마을 → 광장 길
-  fill(15, 24, 28, 35, 4); fill(20, 27, 23, 29, 5);                          // 광장 + 분수
-  fill(2, 22, 13, 35, 2); fill(3, 22, 12, 24, 3); fill(13, 30, 15, 32, 4);  // 무대
-  fill(30, 22, 41, 35, 2); fill(28, 30, 30, 32, 4);                          // 투표소
-  [[27,22],[14,23],[16,22],[1,26],[42,24],[42,29],[1,33],[5,36],[12,36],[18,37],[26,36],[34,37],[40,36]].forEach(([x, y]) => { if (G[y * MW + x] === 0) G[y * MW + x] = 7; });
-  [[25,22],[8,37],[30,37],[22,37],[29,26],[14,27],[42,33],[1,30],[18,23]].forEach(([x, y]) => { if (G[y * MW + x] === 0) G[y * MW + x] = 8; });
+  fill(1, 10, 42, 12, 4); fill(1, 23, 42, 24, 4); fill(1, 33, 42, 34, 4);     // 마을 길
+  PLOT_LIST.forEach(p => { if (p.row !== 's') fill(p.x0, p.y0, p.x1, p.y1, 2); }); // 구역 바닥
+  fill(20, 35, 23, 36, 4);                                                        // 마을 → 광장 길
+  fill(15, 24 + OY, 28, 35 + OY, 4); fill(20, 27 + OY, 23, 29 + OY, 5);           // 광장 + 분수
+  fill(2, 22 + OY, 13, 35 + OY, 2); fill(3, 22 + OY, 12, 24 + OY, 3); fill(13, 30 + OY, 15, 32 + OY, 4); // 무대
+  fill(30, 22 + OY, 41, 35 + OY, 2); fill(28, 30 + OY, 30, 32 + OY, 4);           // 투표소
+  [[27,22],[14,23],[16,22],[1,26],[42,24],[42,29],[1,33],[5,36],[12,36],[18,37],[26,36],[34,37],[40,36]].forEach(([x, y]) => { y += OY; if (G[y * MW + x] === 0) G[y * MW + x] = 7; });
+  [[25,22],[8,37],[30,37],[22,37],[29,26],[14,27],[42,33],[1,30],[18,23]].forEach(([x, y]) => { y += OY; if (G[y * MW + x] === 0) G[y * MW + x] = 8; });
 })();
-const POLL_SLOTS = [[32,24],[35,24],[38,24],[32,28],[35,28],[38,28],[32,32],[35,32],[38,32]];
-const NY = 22; // 공지 칠판 줄
+const POLL_SLOTS = [[32,24],[35,24],[38,24],[32,28],[35,28],[38,28],[32,32],[35,32],[38,32]].map(([x, y]) => [x, y + OY]);
+const NY = 22 + OY; // 공지 칠판 줄
 const NOTICE_TILES = [[7,NY],[8,NY],[9,NY]];
-const SPOTS = { plaza: [21, 32], gallery: [21, 11], vote: [35, 34], stage: [8, 29] };
-PLOTS.forEach(p => SPOTS['zone' + p.z] = [Math.floor((p.x0 + p.x1) / 2), p.y0 + 4]);
+const SPOTS = { plaza: [21, 32 + OY], gallery: [21, 11], vote: [35, 34 + OY], stage: [8, 34 + OY] };
+PLOT_LIST.forEach(p => SPOTS['zone' + p.z] = p.row === 's' ? [8, 42] : [Math.floor((p.x0 + p.x1) / 2), p.y0 + (p.row === 'd' ? 4 : 4)]);
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0);
 function rr(c, x, y, w, h, r, fill) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); if (fill) { c.fillStyle = fill; c.fill(); } }
@@ -525,17 +566,17 @@ const mapCv = document.createElement('canvas'); mapCv.width = WW; mapCv.height =
     if (t === 0 && h % 7 === 0) { c.fillStyle = '#87c482'; c.fillRect(px + (h % 20) + 4, py + (h % 17) + 6, 2, 5); c.fillRect(px + (h % 20) + 7, py + (h % 17) + 8, 2, 4); }
     if (t === 1) { c.fillStyle = (x + y) % 2 ? '#e8c08c' : '#e3b984'; c.fillRect(px, py, TS, TS); c.fillStyle = 'rgba(120,80,40,.15)'; c.fillRect(px, py + 15, TS, 1); c.fillRect(px + ((y % 2) ? 10 : 24), py, 1, 15); c.fillRect(px + ((y % 2) ? 22 : 6), py + 16, 1, 16); }
     if (t === 2) { c.fillStyle = h % 2 ? '#e6e0d3' : '#e0d9cb'; c.fillRect(px, py, TS, TS); c.strokeStyle = 'rgba(150,135,115,.25)'; c.strokeRect(px + .5, py + .5, TS - 1, TS - 1); }
-    if (t === 3) { c.fillStyle = '#c48a57'; c.fillRect(px, py, TS, TS); c.fillStyle = 'rgba(90,50,20,.2)'; c.fillRect(px, py + 10, TS, 1); c.fillRect(px, py + 21, TS, 1); if (y === 24) { c.fillStyle = '#9a6538'; c.fillRect(px, py + TS - 6, TS, 6); } }
+    if (t === 3) { c.fillStyle = '#c48a57'; c.fillRect(px, py, TS, TS); c.fillStyle = 'rgba(90,50,20,.2)'; c.fillRect(px, py + 10, TS, 1); c.fillRect(px, py + 21, TS, 1); if (y === 24 + OY) { c.fillStyle = '#9a6538'; c.fillRect(px, py + TS - 6, TS, 6); } }
     if (t === 4) { c.fillStyle = h % 2 ? '#efe3c8' : '#ebdec1'; c.fillRect(px, py, TS, TS); if (h % 5 === 0) { c.fillStyle = 'rgba(160,130,90,.25)'; c.beginPath(); c.arc(px + 8 + h % 14, py + 8 + h % 13, 3, 0, 7); c.fill(); } }
-    if (t === 5) { c.fillStyle = '#c9c2b3'; c.fillRect(px, py, TS, TS); c.fillStyle = '#69c3e6'; c.fillRect(px + (x === 20 ? 5 : 0), py + (y === 27 ? 5 : 0), TS - (x === 20 || x === 23 ? 5 : 0), TS - (y === 27 || y === 29 ? 5 : 0)); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(px + 8, py + 12, 10, 2); }
+    if (t === 5) { c.fillStyle = '#c9c2b3'; c.fillRect(px, py, TS, TS); c.fillStyle = '#69c3e6'; c.fillRect(px + (x === 20 ? 5 : 0), py + (y === 27 + OY ? 5 : 0), TS - (x === 20 || x === 23 ? 5 : 0), TS - (y === 27 + OY || y === 29 + OY ? 5 : 0)); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(px + 8, py + 12, 10, 2); }
     if (t === 6) { c.fillStyle = '#8a6a50'; c.fillRect(px, py, TS, TS); c.fillStyle = '#a5836a'; c.fillRect(px, py, TS, 10); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(px, py + 20, TS, 1); c.fillRect(px + (y % 2 ? 8 : 20), py + 10, 1, 10); }
     if (t === 8) { const fc = ['#ff8fab', '#ffd43b', '#ffffff', '#b197fc'];
       for (let i = 0; i < 4; i++) { const fx = px + 6 + ((h >> (i * 3)) % 20), fy = py + 6 + ((h >> (i * 4)) % 20); circ(c, fx, fy, 3, fc[(h + i) % 4]); circ(c, fx, fy, 1.2, '#f59f00'); } }
   }
   // 분수 가운데 장식
-  circ(c, 22 * TS, 28 * TS + 4, 14, '#d8d1c3'); circ(c, 22 * TS, 28 * TS + 4, 9, '#8fd6f0'); circ(c, 22 * TS, 28 * TS, 4, '#ffffff');
+  circ(c, 22 * TS, (28 + OY) * TS + 4, 14, '#d8d1c3'); circ(c, 22 * TS, (28 + OY) * TS + 4, 9, '#8fd6f0'); circ(c, 22 * TS, (28 + OY) * TS, 4, '#ffffff');
   // 구역 바닥 색 · 울타리
-  PLOTS.forEach(p => { const col = zoneColor(p.z), x = p.x0 * TS, y = p.y0 * TS, w = (p.x1 - p.x0 + 1) * TS, h = (p.y1 - p.y0 + 1) * TS;
+  PLOT_LIST.filter(p => p.row !== 's').forEach(p => { const col = zoneColor(p.z), x = p.x0 * TS, y = p.y0 * TS, w = (p.x1 - p.x0 + 1) * TS, h = (p.y1 - p.y0 + 1) * TS;
     c.globalAlpha = .22; c.fillStyle = col; c.fillRect(x, y, w, h); c.globalAlpha = 1;
     c.strokeStyle = col; c.lineWidth = 4; c.setLineDash([10, 6]); c.strokeRect(x + 2, y + 2, w - 4, h - 4); c.setLineDash([]); c.lineWidth = 1; });
   // 나무 (마지막에 그려 겹치게)
@@ -549,10 +590,11 @@ const mapCv = document.createElement('canvas'); mapCv.width = WW; mapCv.height =
   // 구역 이름
   c.font = '800 15px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.textBaseline = 'middle';
   const label = (t, x, y, bg) => { const w = c.measureText(t).width + 20; rr(c, x - w / 2, y - 12, w, 24, 12, bg); c.fillStyle = '#fff'; c.fillText(t, x, y + 1); };
-  PLOTS.forEach(p => label(zoneName(p.z), (p.x0 + p.x1 + 1) / 2 * TS, p.y0 * TS + 18, shade(zoneColor(p.z), -.25)));
-  label('🗳️ 투표소', 36 * TS, 22 * TS + 14, 'rgba(47,163,154,.9)');
-  label('🎤 무대 · 공지', 4.2 * TS, 26 * TS - 2, 'rgba(196,90,60,.9)');
-  label('⛲ 광장', 22 * TS, 31 * TS - 4, 'rgba(120,95,60,.75)');
+  PLOT_LIST.forEach(p => { if (p.row === 's') label(zoneName(p.z) + ' 안건', 8 * TS, 38.4 * TS, shade(zoneColor(p.z), -.15)); else label(zoneName(p.z), (p.x0 + p.x1 + 1) / 2 * TS, p.y0 * TS + 18, shade(zoneColor(p.z), -.25)); });
+  if (ZONES.some(z => z.row === 'd')) label('🗂️ 업무지원팀', 22 * TS, 12 * TS + 4, 'rgba(60,45,35,.8)');
+  label('🗳️ 투표소', 36 * TS, (22 + OY) * TS + 14, 'rgba(47,163,154,.9)');
+  label('🎤 무대', 4.2 * TS, (23.5 + OY) * TS, 'rgba(196,90,60,.9)');
+  label('⛲ 광장', 22 * TS, (31 + OY) * TS - 4, 'rgba(120,95,60,.75)');
 })();
 
 // ================================================================
@@ -563,7 +605,7 @@ const S = {
   players: {}, pos: {}, posts: {}, polls: {}, votes: {}, comments: {}, likes: {}, chat: {},
   notice: null, others: {}, bubbles: {}, path: null, pendingOpen: null, modal: null,
   dyn: new Set(), objects: [], near: null, sideTab: 'posts', sideOpen: false, chatSeen: null, summonSeen: undefined,
-  noticeDismissed: null, lastChatSend: 0
+  noticeDismissed: null, lastChatSend: 0, board: false, view: 'follow'
 };
 const store = FIREBASE_CONFIG ? localStorage : sessionStorage; // 데모는 탭마다 다른 사람
 let uid = store.getItem('evalplaza-uid');
@@ -573,7 +615,7 @@ const me = { x: SPOTS.plaza[0] * TS + 16, y: SPOTS.plaza[1] * TS + 20, dir: 0, m
 function rebuildObjects() {
   const objs = [], dyn = new Set();
   for (const [id, p] of sortedEntries(S.posts)) { const sl = p && p.slot >= 0 && PLOTS[p.zone | 0]?.slots[p.slot]; if (!sl) continue; const [tx, ty] = sl; objs.push({ kind: 'post', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 6 }); dyn.add(tx + ',' + ty); }
-  for (const [id, p] of sortedEntries(S.polls)) if (p && p.slot >= 0 && POLL_SLOTS[p.slot]) { const [tx, ty] = POLL_SLOTS[p.slot]; objs.push({ kind: 'poll', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 10 }); dyn.add(tx + ',' + ty); }
+  for (const [id, p] of sortedEntries(S.polls)) if (p && !p.draft && p.slot >= 0 && POLL_SLOTS[p.slot]) { const [tx, ty] = POLL_SLOTS[p.slot]; objs.push({ kind: 'poll', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 10 }); dyn.add(tx + ',' + ty); }
   objs.push({ kind: 'notice', id: 'notice', tx: 8, ty: NY, tiles: NOTICE_TILES, cx: 8 * TS + 16, cy: NY * TS + 4 });
   NOTICE_TILES.forEach(([x, y]) => dyn.add(x + ',' + y));
   S.objects = objs; S.dyn = dyn;
@@ -608,7 +650,9 @@ let DPR = 1, ZOOM = 1, VW = 0, VH = 0;
 const cam = { x: 0, y: 0 };
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 1.5);
-  ZOOM = innerWidth < 640 ? 0.78 : 1;
+  ZOOM = S.view === 'all' ? Math.min(innerWidth / WW, (innerHeight - 10) / WH)  // 전체 보기: 지도 전체가 한 화면에
+    : S.board ? clamp(innerWidth / 1400, 1, 1.6)                                   // 칠판 모드: 크게
+    : innerWidth < 640 ? 0.78 : 1;
   cv.width = Math.round(innerWidth * DPR); cv.height = Math.round(innerHeight * DPR);
   VW = innerWidth / ZOOM; VH = innerHeight / ZOOM;
 }
@@ -869,7 +913,7 @@ cv.addEventListener('pointerdown', e => {
   if (typing()) document.activeElement.blur();
   const wx = e.clientX / ZOOM + cam.x, wy = e.clientY / ZOOM + cam.y;
   const hit = S.objects.find(o => o.kind === 'notice' ? (wx > 7 * TS - 6 && wx < 10 * TS + 6 && wy > NY * TS - 22 && wy < (NY + 1) * TS + 2) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
-  if (hit) { goToObj(hit); return; }
+  if (hit) { if (S.view === 'all') openObj(hit); else goToObj(hit); return; }
   const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
   if (!walkable(tx, ty)) return;
   const p = findPath(Math.floor(me.x / TS), Math.floor((me.y - 6) / TS), new Set([tx + ',' + ty]));
@@ -965,7 +1009,7 @@ function renderSide() {
   if (S.sideTab !== 'users') {
     const sel = el('select', { class: 'goto-sel', onchange: e => { const k = e.target.value; if (k && SPOTS[k]) { placeNear(...SPOTS[k]); if (innerWidth < 640) $('bList').click(); } e.target.value = ''; } },
       el('option', { value: '', text: '📍 이동할 곳 고르기' }),
-      ...PLOTS.map(p => el('option', { value: 'zone' + p.z, text: zoneName(p.z) + ' 구역' })),
+      ...PLOT_LIST.map(p => el('option', { value: 'zone' + p.z, text: zoneName(p.z) + ' 구역' })),
       el('option', { value: 'vote', text: '🗳️ 투표소' }), el('option', { value: 'stage', text: '🎤 무대' }), el('option', { value: 'plaza', text: '⛲ 광장' }));
     kids.push(sel);
   }
@@ -979,7 +1023,7 @@ function renderSide() {
       mine.forEach(([id, p]) => kids.push(el('div', { class: 'item', onclick: () => openPost(id) }, el('span', { class: 'dot', style: `background:${zoneColor(z)}` }), el('span', { class: 'tt', text: p.title || '게시물' }), el('span', { class: 'meta', text: '💬 ' + Object.keys(S.comments[id] || {}).length }))));
     });
   } else if (S.sideTab === 'polls') {
-    const ps = sortedEntries(S.polls);
+    const ps = sortedEntries(S.polls).filter(([, p]) => p && !p.draft);
     if (!ps.length) kids.push(el('div', { class: 'empty', text: '아직 진행 중인 투표가 없어요.' }));
     ps.forEach(([id, p]) => { const voted = S.votes[id]?.[uid] != null;
       kids.push(el('div', { class: 'item', onclick: () => openPoll(id) }, el('span', { class: 'dot', style: `background:${p.closed ? '#adb5bd' : '#2fa39a'}` }), el('span', { class: 'tt', text: p.q || '투표' }), el('span', { class: 'meta', text: p.closed ? '마감' : voted ? '✅ 참여' : '참여 ' + Object.keys(S.votes[id] || {}).length }))); });
@@ -1274,10 +1318,53 @@ function openLiveResult(qid) {
   });
 }
 
+// ---------- 협의회 기본 데이터 (2026 1·2학기 교육과정 되돌아보기 협의회 자료) ----------
+const SEED = {"posts": [{"zone": "1학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 독서 습관 기르기\n - 1학기: 도서실 이용 활성화, 그림책 인상 깊은 장면 글자 필사\n - 2학기: 그림책 읽어주기(주 2회)+독후 활동, 또박또박 독서록으로 한글 쓰기·느낀 점 표현\n § 책 읽기 습관 형성, 아침 독서 분위기 조성, 표현력 향상\n• 놀이로 키우는 사회성\n - 1학기: 전래놀이·보드게임 / 2학기: 매주 1회 협동·경쟁 놀이(통합교과 연계)\n § 규칙 속에서 친구와 유대감 형성, 협력의 가치를 배움\n• 계절 체험학습\n - 1학기: 학교 숲 체험(6.4. 주변 식물·동물 관찰)\n - 2학기: 가을 피크닉(10월 셋째 주, 풍영정천 낙엽 줍기·놀이·간식 나눔)\n § 생명 존중, 계절을 오감으로 느끼는 추억 만들기\n• 전학공 '오그완(오늘 수업 그림책으로 완료)' (1·2학년)\n § 읽기 흥미·몰입도, 어휘·문장 표현, 공감 능력과 또래 관계, 관찰·추론력 향상"}, {"zone": "1학년", "slot": 1, "title": "🌸 1학기", "body": "• 오감 자극 탐구 활동 및 체험 (매월)\n - 교육과정과 연계해 여러 방법으로 그리기·만들기·놀이 활동\n § 학습 결과물을 함께 공유함\n• 학급 보상 활동 (연중)\n - '하트 모으기' 학급 보상\n § 학습 의욕·참여도 향상, 서로 협동하는 학급 분위기"}, {"zone": "1학년", "slot": 2, "title": "🍂 2학기", "body": "• 받아쓰기 (주 1회)\n - 매주 10개 문장·낱말 단위 받아쓰기\n § 한글 해득에 도움\n ★ 단원별이 아닌 '수준별 16회'로 바꾸면 좋겠음\n• 파랑의 날 파티 (2반, 9월 셋째 주)\n - 파란색 옷·소품 착용, 파랑의 느낌 나누기, 파란색 찾기\n § 파랑과 관련된 감정 이야기로 감정을 정화하는 기회"}, {"zone": "2학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 수학 기초 연산 정착 (수시)\n - 덧셈·뺄셈·곱셈구구를 단원 종료 후에도 꾸준히 연산 드릴\n § 반복 복습으로 기초학력 저하 방지, 자기주도 학습 토대\n• 국어·수학 단원평가 + 가정 연계 피드백\n § 학업 결손 조기 발견, 맞춤형 보충 지도\n• 기초 기본 학습\n - 바른 글씨 쓰기·가위질·종이접기 등 조작 활동, 독서 기록장 작성·나눔\n § 글씨 쓰기 태도·정교성·집중력 향상, 문해력과 표현력 신장\n• 학급 약속 4대 규칙 실천\n ① 남에게 피해 주지 않기 ② 용기 있게 인정하기 ③ 손들고 말하기 ④ 아침 시간 조용히\n § 배려·책임의 인성, 수업 집중도와 심리적 안정감 향상\n• 동학년 협의 (정기·수시)\n § 교수·학습 자료 공유, 일관성 있는 학년 생활지도\n• 전학공 '오그완(오늘 수업 그림책으로 완료)' (1·2학년)"}, {"zone": "2학년", "slot": 1, "title": "🌸 1학기", "body": "• 1학년 연계 기초 복습 (학기 초)\n - 1학년 학습 내용을 정기적으로 점검\n § 학기 초 학습 공백 최소화, 2학년 교육과정에 안정적으로 진입"}, {"zone": "2학년", "slot": 2, "title": "🍂 2학기", "body": "• 주 1회 받아쓰기\n - 교과서 속 어구·문장 활용\n § 맞춤법·띄어쓰기·문장부호를 자연스럽게 익혀 글쓰기 기틀 마련"}, {"zone": "3학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 모둠 협동학습 (연중)\n - 1학기: 학업 성취도 기준 이질 집단(상·중·하) 모둠 구성\n - 2학기: 전 교과 모둠 활동\n § 또래 교수 활성화, 이해도·문제해결력 향상\n• 아침 활동\n - 1학기: 연산 4문항 매일 풀기 / 2학기: 반별 연산·한자 쓰기·독서 등\n § 차분한 하루 시작, 연산 취약 학생 조기 발견·기초 보완\n• 교실 놀이\n - 1학기: 자투리 시간 게임·퀴즈 / 2학기: 비 오는 날 교실체육(침묵 피구, 풍선 배구 등)\n § 스트레스 해소, 규칙 지키며 협력하는 교우 관계\n• 독서 교육\n - 1학기: 독서 기록장 지도(기록 부담 줄이기) / 2학기: 북적북적 독서행사\n• 전학공 '생각이 자라나는 독서·온책 읽기'\n - 3개 학급 한 달 단위 돌려 읽기, 독서 스티커판, 골든벨·편지·역할극"}, {"zone": "3학년", "slot": 1, "title": "🌸 1학기", "body": "• 영화감상부 동아리 (연중)\n § 같은 영화도 서로 다르게 보는 시선을 나누며 공감·다양성 존중\n• 단원평가 후 오답풀이\n - 공통 오답 분석 → 학생이 자기 언어로 풀이 재정리 → 교사 최종 확인\n• 의무 발표제 (하루 1번 이상 발표)\n § 소극적인 학생도 참여, 발표 부담 완화\n• 2022 개정 교육과정 수업·학급경영 자료 공유"}, {"zone": "3학년", "slot": 2, "title": "🍂 2학기", "body": "• 리코더 연주 (연중)\n - 교과서 곡 + 리코더 책자 배부로 심화 연습\n § 흥미와 연주 실력 향상\n• 받아쓰기\n - 학기 초 급수표 배부, 국어 단원 끝날 때마다 실시\n § 맞춤법·띄어쓰기 실력 향상\n• 북적북적 독서행사 (11월)\n - 책갈피 만들기, 책표지 꾸미기, 독후화 그리기\n• 스포츠 리그전 (11월)\n - 반 대항 피구·축구 § 학급 단합"}, {"zone": "4학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 에듀테크 활용 수업 (연중)\n - 1학기: 스쿨플랫·캔바·젭퀴즈, 띵커벨, 똑똑수학탐험대, AI펭톡\n - 2학기: 리딩앤·펭톡(영어), 스쿨플랫·똑똑수학탐험대(수학), zep·띵커벨(퀴즈·복습)\n § 수준별 개별화 학습, 참여도와 흥미 향상\n• 학년 공유시트 운영\n - 1학기: 구글 시트·노션 학년 공유 페이지\n - 2학기: 일정·수업자료·학생 데이터·동아리·물품 구매를 한 시트로\n § 정보 공유가 쉬워지고 업무 효율화\n ★ 학생 개인정보는 보안을 위해 최소한으로 기입\n• 전학공 '에듀테크로 여는 스마트 교실'"}, {"zone": "4학년", "slot": 1, "title": "🌸 1학기", "body": "• '좋.아.해' 학급 회의 (매달 말)\n § 한 달을 성찰하며 민주적 의사 결정 경험\n• 우리 반 미덕 보석 — 미덕 통장\n § 긍정적 자아상, 자존감 향상"}, {"zone": "4학년", "slot": 2, "title": "🍂 2학기", "body": "• 배움공책 작성 (연중)\n § 차시별 핵심을 스스로 정리하며 복습 습관 형성\n• 효도일기 (매주 주말)\n § 가족 구성원으로서 책임감과 감사, 학부모 반응 좋음\n• 학급온도계 (학급 전체 보상)\n § 공동 목표를 향한 협력 분위기\n• '우리반 칠판' 웹앱 (바이브코딩 제작)\n - 전자칠판에 시간표·알림·할 일·모둠 현황·타이머를 한 화면에\n § 학생 자기주도 습관, 교사 학급 경영 용이"}, {"zone": "5학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 동아리 집중 주간 운영 (2시간 연속, 한 주에 집중)\n - 1학기 7월 1주: 전래놀이부·애니메이션팝송부·생태환경부\n - 2학기 10월 5주: 전래놀이부·애니메이션팝송부·역사동아리\n § 준비물·놀이 기능 익히기 등에서 효율적, 과제 해결에 도움\n• 학년 교육과정 운영 (구글 시트)\n - 담당자가 매주 특별실·학교 행사·외부 강사·수행평가·준비물 공유\n § 담임교사가 놓치는 일정 없이 준비\n• 독서 교육\n - 1학기: 아침 자율 독서 + 쓰는 칸이 작은 독서기록장 일괄 구입\n - 2학기: 역사 도서 학급문고 → 사회 수업과 연계\n• 전학공 '학생 참여를 이끄는 수업 방안 연구'\n - 캔바·캡컷·패들렛 점진적 이양 → 2학기 학생이 하고 싶은 수업 직접 설계"}, {"zone": "5학년", "slot": 1, "title": "🌸 1학기", "body": "• 학교자율시간: 글로벌 경제금융교육 (6월)\n - 디지털 교과서(태블릿)로 한 달 집중 운영, 용돈기입장 10일 이상 실천\n § 낯선 경제 용어를 쉽게 이해\n ★ 태블릿 전용 펜 고장 대비: 미리 점검·구입하거나 책자형 교재 활용\n• 독서기록장\n ★ 쓰기 부담은 줄었지만 글쓰기 하향평준화 가능성 있음"}, {"zone": "5학년", "slot": 2, "title": "🍂 2학기", "body": "• 사회 — 역사 도서 연계\n § 아침 활동에 읽은 역사 책 내용을 교과서와 연결해 발표\n• 북적북적 독서행사 (11월 1주)\n - 책갈피, 도서실 원화 감상 학습지, 독서 퀴즈 만들고 풀기\n• 학년 스포츠리그전 (11월 1주)\n - 피구·축구 성별 대결, 반별 계주로 마무리\n § 체조 세 번으로 부상 예방, 짐볼 피구로 즐겁게 마무리"}, {"zone": "6학년", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 학급 자치 — 학급 다모임 활성화\n - 1학기: 학급 규칙, 1인 1역 / 2학기: 문제 실태 조사 → 원인·해결책 → 규칙 실천\n• 학년 연합 동아리\n - 2학기엔 1학기와 다른 동아리에 가입하도록 편성 § 다양한 경험\n• 울림제작부(민주인권평화 동아리)\n - 1학기: 5·18 주먹밥 나눔(5·6학년), 5·18 민주주의 그림책 전시(캔바)\n - 2학기: 인권 영화 제작 → 전교생 인권 영화제\n ★ 추가 예산이 있으면 주먹밥 나눔을 전교생 대상으로\n• 졸업앨범 촬영\n - 6월 1차(업체 선정·일정 결정) / 10월 2차(팀별 코스튬·소품)\n• 전학공 '가치 읽고 같이 성장하는 온작품 읽기'\n - 5번 레인, 몬스터 차일드, 법 만드는 아이들 / 긴긴밤, 정글을 달리는 소년"}, {"zone": "6학년", "slot": 1, "title": "🌸 1학기", "body": "• 나를 찾아 떠나는 여행 (3~4월, 국어·실과·도덕)\n - 성격 유형·진로 탐색 검사, 꿈시·비전 보드·미래 직업 인터뷰 영상\n• 실과 연계 실습 (6~7월)\n - 텃밭 작물 맛보기, '우리 반 한식 대전'(급식실 협조, 불 없는 조리)\n• 오색빛깔 우리 반 (3월)\n - 학급 이름·슬로건·안내판·반가·캐릭터 만들기\n• 학급 화폐/포인트제 (3~7월)\n § 합리적 소비·저축 경험, 자기주도 학교생활"}, {"zone": "6학년", "slot": 2, "title": "🍂 2학기", "body": "• 수학여행 '우.마.뚜(우리 마을 뚜벅이 여행)' (9~10월, 무박 2일)\n - 점심 메뉴·영화 설문 반영, 볼링, 3D 프린팅·공예 체험\n• 발명품 박람회 (11월)\n - 지구촌 문제 해결 발명품, 팀별 기업 설립 → 시장경제 체험\n• 북적북적 독서행사\n - 반을 옮겨 다니며 북카페·북미션·독서골든벨, 책과 어울리는 음료 개발\n• 학년 스포츠리그전\n - 전교 부회장 공약에 따라 학생 설문으로 종목(피구) 선정, 학생 심판 참여\n• 루미큐브 게임대회 (점심시간 토너먼트)"}, {"zone": "교무혁신부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 학부모회·학부모 동아리 (3~12월)\n - 공예부(20명)·배드민턴부(12명), 대의원회 결과 e알리미 공유\n - 2학기: 축제 음식 부스 2개·인생네컷 부스 지원\n ★ 학부모 대의원회 학교교육활동 협력 방안 마련\n• 문화예술 강사 지원사업\n - 국악 1학기 102시간 + 2학기 120시간 추가 신청\n - 세계문화 체험놀이(6학년), 독립을 만나는 시간(4·5학년)\n § 전문 강사 수업으로 예술적 감성 향상\n ♣ 2027년 문화예술 신청 영역 협의 필요"}, {"zone": "교무혁신부", "slot": 1, "title": "🌸 1학기", "body": "• 새학년 준비기 (2월)\n § '금구 만능키'로 안내·수합해 업무 효율 ↑, 환영 행사로 따뜻한 만남\n ★ 환영행사 예산 확보\n• 입학식·교육과정 설명회 (3월)\n - 입학식 중 강당에서 학부모 교육, 학부모 필수 연수 e알리미 공유\n ★ 설명회 참석 학부모 간식·선물 예산 확보\n• 교직원회·스승의 날 (연중)\n - 교직원대표 협의회 매월 1회(부장회의와 통합), 학생회와 스승의 날 행사\n ★ 스승의 날 물품 구입비 상향 조정"}, {"zone": "교무혁신부", "slot": 2, "title": "🍂 2학기", "body": "• 금구 꿈자람 축제 (10월)\n - 18개 부스(학년 10, 학생회 1, 자치학교 1, 학부모 3, 외부 3), 동선·관람 환경 개선\n § 치어리더팀·사물놀이로 공연 질 향상, 키다리 피에로 공연, 방과후 전시 접근성\n• 문화체험의 날 (10~11월, 1인 1만 원)\n § 교직원 소통·친목\n ♣ 스승의 날 물품 구입비와 통합해 사용할지 협의\n• 결석계 안내·관리\n - 홈페이지 제출·승인, 학기별 인쇄 보관\n ♣ 나이스로 결석계를 제출할지 협의"}, {"zone": "교육연구부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 기초학력 지원\n - 1학기: 맞춤형 7개반 + 강화 2개반 → 6월 향상도평가 다수 도달\n - 2학기: 12개 프로그램 지원, 1·2학년 한글해득 진단, 향상도평가\n• 1교1사 경제교육 (KB금융공익재단)\n - 1학기 1~3학년(체험·놀이 수업) / 2학기 5~6학년 금융교육\n § 작년 2개 → 올해 5개 학년으로 확대\n• 전문적 학습공동체\n - 1학기 7분과 구성(학년·교담·비교과) → 12월 성과공유회"}, {"zone": "교육연구부", "slot": 1, "title": "🌸 1학기", "body": "• 학교교육계획 수립·윤독회(3.17. 퀴즈와 상품)\n• 독서기록장(학교특색) 구입·배부 ★ 일괄구입 유지 여부\n• 과정중심평가 파일 배부(14학급) ★ 이어서 쓰도록 학기말 지도\n• 진로적성검사(5·6학년) ♣ 올해처럼? 한 학년 고급 검사?\n• 광산구 학교숲 프로그램 — 전학년 확대, 풍영정천 탐방\n• 학생자율동아리(4~6학년), 4학년 마을교육공동체 수업\n• 대학생 보조강사 10명 § 밀착·정서 지도 만족도 높음\n• 교직원 동아리(걷기·독서), 학부모공개수업(5.29.)\n• 기초학력 컨설팅(6.25.)\n• 교육과정 캘린더(노션) — 외부강사 중복 없이 신청\n ♣ 업무지원팀은 만족, 학년에서도 참고하고 계신가요?"}, {"zone": "교육연구부", "slot": 2, "title": "🍂 2학기", "body": "• 찾아오는 직업체험 (9.29.~30.) — 5·6학년, 16개 직군 중 2개씩 4차시\n• 교직원 연수 — 선행교육예방 (10월)\n• 2학기 평가 계획·통지표 검토\n• 학생문화예술누리터 (10월) — 4학년 5일, 5·6학년 1일\n ★ 예술교육 관련 업무분장 확인 필요\n• 2학기 교육과정 운영 평가회 (12월)\n - 학부모 e알리미 설문으로 참여도 ↑\n ★ 설문·협의 결과를 2027 계획에 반영\n• 2027 학교자율시간 계획 수립 (12~1월, 3~6학년)"}, {"zone": "창의융합부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 자치학교 운영 (4년차)\n - 전학년 체육협력수업(1학기 132/228차시), 뉴스포츠 연구회, 라온누리실 관리, 학년 체육행사 지원\n ★ 협력강사 위촉형 → 채용형 전환\n ★ 2026 주제 '예체능' — 2027에도 같은 주제로 할지 논의\n• 정보보안·개인정보보호\n - 사이버보안 진단의 날(매월 셋째 주 수요일), 업무용 PC 암호 학기별 변경, 개인정보파일 정비\n• 정보화 기기 관리\n - 모니터·데스크톱 3대, 노트북 7대 배치, 전산소모품 교체, 교육용 SW(유튜브·패들렛 등) 학교 구매\n• 정보교육\n - 1·4학년 인터넷·스마트폰 진단, 갤럭시 AI클래스·SW체험(5·6학년), 저작권교육(전학년), AI·SW교육"}, {"zone": "창의융합부", "slot": 1, "title": "🌸 1학기", "body": "• 3~6학년 학급별 태블릿 배치\n• 학교 홈페이지 고도화 사업 추진"}, {"zone": "창의융합부", "slot": 2, "title": "🍂 2학기", "body": "• 학습지원 소프트웨어 377종 사전 심의 (학교운영위원회)\n• 학교 신규 누리집 구축 추진 (자료 이관·회원·메뉴 정비)\n• CCTV 추가 설치 추진 (의견 수합 → 운영위 심의 예정)\n• 빔프로젝터 렌즈 교체, 라온누리실 전자교탁 교체\n• 청소년 정보리터러시(5학년), 사이좋은 디지털세상(6학년)\n ★ 2027 예산 확보 시 시청각실·강당 노후 빔프로젝터 교체"}, {"zone": "생활자치부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 학교폭력예방교육 (연중)\n - 친구사랑·생명존중 통합주간, 어울림 프로그램, 외부강사 교육\n § 담임 선생님들께서 특별히 힘써 주심 ★ 외부강사 등 다양한 형태\n• 학생대의원회 (매월)\n - 안건 협의, 공약 실천, 건의사항 해결\n• 상담 — 순회상담 1명 (2학기 학생상담자원봉사제 7학급)\n• 학교방송\n - 중간놀이 방송, 금요일 아침 신청곡·음악 방송, 행사 방송·홍보 영상"}, {"zone": "생활자치부", "slot": 1, "title": "🌸 1학기", "body": "• 학교문화 책임규약 개정 (교사·학생·학부모)\n• 학생생활규칙 개정 (법 개정 반영, 의견 수렴)\n• 어울림 프로그램 — 친구사랑 통합운영주간\n• 대의원회 행사: 리더십 캠프, 세월호·5.18 추모, 공약 실천(버스킹, 영화의 날, 양심우산, 희망 급식·도서 신청)\n ♣ 전교 부회장(6학년 3, 5학년 3) — '입후보자가 정원에 못 미치면 학년별 1~3명으로 조정' 조항 추가"}, {"zone": "생활자치부", "slot": 2, "title": "🍂 2학기", "body": "• 학급임원(8월)·2027 전교임원(12월) 선거\n ♣ 학급임원 임명 규정 수정(임원 수, 자격, 선출 방법)\n• 2027 신규 방송부원 선발 (4학년, 12월), 겨울방학 방송실 수리\n ★ 음악 스트리밍 사이트 구독권 필요\n ★ 스피커 선 노후 — 후관 1·2층 복도, 본관 3·4층 복도, 연결 통로 1층, 교장실 앞 운동장"}, {"zone": "체육교육부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 체육 기자재 정비 (수시)\n ★ 필수 기자재 구비·연도별 확충 계획\n• 학생선수 관리 — 대회 출결, 최저학력 관리·보충학습\n• 친환경 텃밭 — 텃밭상자 10개 + 자투리 땅 ★ 텃밭 예산 신청함"}, {"zone": "체육교육부", "slot": 1, "title": "🌸 1학기", "body": "• PAPS 측정·건강체력교실 (4~6학년)\n• 학년군별 체육대회 (4~5월, 전문업체) § 참여도 증가\n• 학교 환경 정비 — 청소·환경용품, 현황판 최신화"}, {"zone": "체육교육부", "slot": 2, "title": "🍂 2학기", "body": "• 운동장·놀이기구 등 체육시설 점검\n• 학교스포츠리그 (11월) — 학년별 리그전 ★ 운영 방식 고민 필요\n• 학교스포츠클럽 — 4학년 스포츠스택스"}, {"zone": "안전과학부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 안전 점검의 날 (매달 4일) — 시설 점검, 학생·학부모 안전교육\n § 합동소방훈련을 5월로 당겨 폭염·장마 피함\n• 5분 안전교육 — 영상 홈페이지로 누적 제공\n• 과학교육·실험실 안전\n - 과학의 달 예산으로 학급별 체험학습, 수업 전 5분 안전, 매월 4일 실험실 안전의 날\n § 과학실무사의 선제적 실험 지원\n• 학습준비물 구입, 5~6학년 실과 학습자료 구입\n• AI 로봇 코딩 교구 — 레고 스파이크 프라임 25세트·AI 노트북, 교원 연수"}, {"zone": "안전과학부", "slot": 1, "title": "🌸 1학기", "body": "• 1학기 학습준비물 — 입찰 구매 (576만 9천 원)\n※ 그 밖의 활동은 '1·2학기 공통'에 정리했어요."}, {"zone": "안전과학부", "slot": 2, "title": "🍂 2학기", "body": "• 재난안전 대피 훈련 — 화재 2·지진 1·공습 1회\n ★ 필수 횟수(화재 2, 지진 1)에 맞게 축소·통합\n ♣ 학년 교육과정에 훈련 일정을 넣어 수업 시간에 훈련·안전교육 하는 방안\n• 2학기 학습준비물 — 온라인 구매(아이스크림몰 학년별 장바구니) § 신속 구입·업무 경감\n• 코딩 교구 활용 노하우 공유 협의회"}, {"zone": "교육복지부", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 나이스·학교생활기록부 — 작성 요령 연수, 관리·점검\n• 정보공시 운영\n• 교육급여·교육비 지원 — 대상자 발굴·선정·명단 정비\n• 각종 돕기 행사 홍보\n• 학생맞춤통합지원 — 지원이 필요한 학생 발굴·도움"}, {"zone": "교육복지부", "slot": 1, "title": "🌸 1학기", "body": "• 행정정보공동이용 사전 동의로 학생 주소 현행화 (서류 제출 불편 해소)\n• 굿네이버스 편지쓰기·월드비전 꿈 엽서 대회 참여"}, {"zone": "교육복지부", "slot": 2, "title": "🍂 2학기", "body": "• 전출입 처리 (전입 6, 전출 12)\n• 학생복지심사위원회 — 방과후 자유수강권 대상자 심의\n• 장학생심사위원회 — 금구초 장학금 지급 규정 제정(공정성·투명성), 우선배려 장학생 추천\n• 이주배경학생 명단 관리"}, {"zone": "보건실", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 감염병 관리 — 나이스 보고(1학기 23건, 2학기 31건), 교직원 결핵검사, 방역물품\n• 학생 건강검사 — 1·4학년 병원 검진 100% 완료, 2·3·5·6학년 구강·소변 검사\n• 보건교육\n - 1학기 6학년 10차시(성폭력예방·심폐소생술 포함) / 2학기 5학년 9차시\n - 외부강사: 마약예방(4~6학년, 2~3학년), 흡연예방(전학년)\n ★ 5학년 보건수업 7차시로 조정\n• 보건실 운영 — 1학기 1,457명, 2학기 1,264명 처치\n• 요양호학생 상담, 미세먼지 대응\n• 교직원 연수 — 감염병 예방·심폐소생술 100% 이수\n• AED 매월 점검, 분기별 수질검사, 공기질 측정"}, {"zone": "보건실", "slot": 1, "title": "🌸 1학기", "body": "• 취학 전 예방접종 확인 100%\n• 정서행동특성검사 (1·4학년) — 협의체 회의, 담임 연수, 관심군 전문기관 의뢰"}, {"zone": "보건실", "slot": 2, "title": "🍂 2학기", "body": "• 성비위 예방 연수 이수 수합\n• 전학공(보건·영양·유치원 진로교육): 보건실에 인체·사춘기 책 비치\n § 처치를 기다리며 책을 보고 편하게 질문하는 환경"}, {"zone": "어깨동무실", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 전교생 장애이해교육 (4월·11월)\n - 장애이해 신문 십자풀이 추첨행사 → 점자 초코과자 선물\n § 학생 참여도 높고 의미 있는 행사\n ★ 한 명도 뽑히지 않은 학급이 생겨 아쉬움 — 배제되는 학급이 없도록 진행\n• 찾아오는 미술 체험학습\n - 1학기 10회, 2학기 8회 참여\n § 2년간 매 학기 진행해 실력이 크게 향상, 학부모 만족도 높음"}, {"zone": "어깨동무실", "slot": 1, "title": "🌸 1학기", "body": "• 서부특수교육지원센터 음악교육 (6.5., 7.3.)\n ★ 흥미도가 높아 내년에도 신청 예정"}, {"zone": "어깨동무실", "slot": 2, "title": "🍂 2학기", "body": "• 그림책 연계 원예치료 (11월)\n - 토피어리 만들기, 생화 꽃꽂이\n § 교과 외 다양한 체험 기회"}, {"zone": "급식실", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 환경과 건강을 생각하는 학교급식\n - 매주 수요일 '다 먹는 날', 월 1회 저탄소식의 날, 월 1회 글로벌데이\n - 식품 알레르기 학생 관리(섭취 금지·대체식)\n• 우유급식 — 유상 우유급식, 무상우유 지원(학기 중·방학)\n• 영양교육 — 1학기 1학년, 2학기 2학년 영양 수업"}, {"zone": "급식실", "slot": 1, "title": "🌸 1학기", "body": "• 급식 설문조사 (6월, 3·4학년) § 기호도·의견 반영\n• 급식시설 현대화 (여름방학) — 식생활관 바닥·벽 페인트, 이동식 스툴 교체"}, {"zone": "급식실", "slot": 2, "title": "🍂 2학기", "body": "• 열린 학교급식 — 학부모 급식 체험의 날, 영양소식지·급식 사진 홈페이지 게시\n• 교육청 급식운영평가 A등급\n ♣ 2027 급식 2차 배식 자리 배치 논의 필요"}, {"zone": "유치원", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 원내·현장 체험활동\n - 1학기: 테라리움·베이커리, 벅스랜드 곤충체험(5.22.)\n - 2학기: 국립광주어린이박물관(9.17.) → 도자기 그릇 만들기, 요리 활동\n § 놀이주제와 연계, 오감·소근육 발달, 성취감\n• 놀이 중심 교육과정\n - 1학기: 기본생활습관·영양·보건·5분 안전교육\n - 2학기: 놀이주제(우리나라·세계 여러 나라·가을·생활도구·환경과 생활) 활동"}, {"zone": "유치원", "slot": 1, "title": "🌸 1학기", "body": "• 입학식·교육과정 설명회 (학부모 전원 참석)\n• 어린이집과 함께 마술쇼 관람 (7.3.)\n• 학교 연계 화재대피 훈련 (5.26.)\n• 학부모 수업 나눔 (5.29. 카피바라 햄버거 만들기)\n• 유아학비·교육과정 지도점검 — 화장실 칸막이 커튼 설치"}, {"zone": "유치원", "slot": 2, "title": "🍂 2학기", "body": "• 학부모 상담 (수시)\n• 꿈자람 축제 무대공연 (10.23.) § 학부모 반응 좋음"}, {"zone": "도서실", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 도서 구입 — 1학기 566권, 2학기 195권 (장서 28,531권)\n• 학급문고·온책읽기 대출 — 반별 40~100권\n• 빛고을 독서마라톤 — 완주자 상품·생활기록부 기재\n• 다대출 학생 시상 — 학년별 3명\n• 원화 전시\n - 1학기: 동시집(4월), '오늘부터 배프! 베프!'(7월)\n - 2학기: 그림책 원화 3주 전시 + 감상 활동지·기념품\n• 교과서 배부·정산·주문 — 적정 여분 확보\n• 방학 중 행사 — 분류번호 주제별 책달력, 책 속 보물찾기"}, {"zone": "도서실", "slot": 1, "title": "🌸 1학기", "body": "• 세계 책의 날 행사 (4월)\n - 대출 학생 사탕, 나도 화가·나도 시인, 연체 해제, 원화 전시 연계"}, {"zone": "도서실", "slot": 2, "title": "🍂 2학기", "body": "• 북적북적 독서행사 (11월) — 독서골든벨, 책갈피, 온책읽기 등\n• 겨울방학 근로장학생 배정 시 도서실 휴관 최소화"}, {"zone": "늘봄학교", "slot": 0, "title": "🔁 1·2학기 공통", "body": "• 방과후 프로그램 — 선택형 12개, 맞춤형 3개 부서\n• 수업 공개·만족도 조사 (1학기 6월, 2학기 10월)\n• 돌봄교실 운영 — 맞벌이 가정이 안심하고 맡길 수 있게\n• 돌봄 간식(학기 중)·중식(방학)\n• 방학 중 특별 프로그램 — 여름 RISE, 겨울 음줄·배드민턴·클레이"}, {"zone": "늘봄학교", "slot": 1, "title": "🌸 1학기", "body": "• 늘봄 업무 총괄 — 운영위 심의, 지역협의체, 강사 간담회·안전교육\n• 초1(72만 원)·초3(50만 원) 지원금, 자유수강권 관리\n• 환경 개선 — 방과후2실 캐비닛, 무용실 앰프\n• 돌봄 활동 공개(6월), 자원봉사자 귀가 도움\n ♣ 여름방학 방과후·맞춤형 수업 오전 운영 — 방학식 때 안전교육 요청"}, {"zone": "늘봄학교", "slot": 2, "title": "🍂 2학기", "body": "• 꿈자람 축제 전시·공연 § 본관 현관·화단 앞 전시가 관람하기 좋음\n• 돌봄 특별프로그램 — 키튼튼(체육놀이), 꿀벌여행(친환경 농업), 필라테스\n• 2027 수요조사 → 희망 부서로 개설 예정\n• 늘봄교실·방과후2실 작업용 의자 교체\n ★ 1월 강사 채용 심사 때 교원 심사위원 협조 부탁"}, {"zone": "전체 협의", "slot": 0, "title": "📅 학사·일과 운영", "body": "• 점심시간 10분 축소 운영\n - 학년군별 점심시간이 달라 다른 학년 수업과 겹치고 이동·소음으로 학습권 침해 우려\n• 중간놀이 시간 조정\n - 안전사고 예방을 위해 별도 중간놀이 없이 정규 쉬는 시간 10분만 운영\n• 학부모상담주간 → 연중 수시상담 (1학기 건의)\n• 생일 안내 — 선물은 개인적으로, 전체 협의회에선 이름만 안내\n• 재난 대피 훈련 일정을 학년 교육과정에 반영해 수업 시간에 실시 (안전과학부)"}, {"zone": "전체 협의", "slot": 1, "title": "🎪 학교 행사 운영", "body": "• 꿈자람 축제 운영 방법 개선\n - 무대·부스·체험이 동시에 진행돼 인솔이 어렵고 객석이 빔\n - 제안: 공연은 강당 1부(1~3학년)·2부(4~6학년), 부스는 교실 단위, 외부인 출입 통제(학부모는 공연만)\n - 공연 학생은 부스 활동을 1~2개로 줄여 형평성 맞추기\n• 스포츠리그전 운영 재고\n - 1학기 학년군 체육대회와 중복 → 운영 여부 재고 / 희망 학년만 운영\n• 북적북적 독서행사·스포츠리그전 → 전일제 대신 행사별 2시간 정도로 축소\n• 학생자치회 행사(버스킹 등)에서 1학년 제외 (1학기 건의)"}, {"zone": "전체 협의", "slot": 2, "title": "🗳️ 학생자치·임원", "body": "• 1학년 임원 선출 — 활동이 적고 효율이 낮아 중학년부터 선출 건의\n• 학급임원 임명 규정 수정 (임원 수·자격·선출 방법)\n• 전교 부회장 수 조정 조항 추가\n• 대의원·전교임원·방송부원 활동 후 수업 시간 지키기 (1학기 건의)"}, {"zone": "전체 협의", "slot": 3, "title": "📝 업무·제도 개선", "body": "• 결석계를 나이스로 제출할지\n• 문화체험의 날 운영비를 스승의 날 물품비와 통합할지\n• 2027 문화예술 강사 신청 영역\n• 2027 자치학교 주제 ('예체능' 유지?)\n• 진로적성검사 — 올해처럼 / 한 학년 고급 검사\n• 예술교육 관련 업무분장 확인\n• 교육과정 캘린더(노션) 학년 활용 여부"}, {"zone": "전체 협의", "slot": 4, "title": "🔧 시설·예산 건의", "body": "• 노후 기자재 일괄 확충 — 듀얼모니터·프린터·노트북 전수 조사 후 구입\n• 학년말 교실 청소 용역 (창틀·선풍기·묵은 먼지)\n• 학년말 교실 이동 전문 인력 지원 (부상 예방)\n• 위기관리 학생 분리지도 공간 '위클래스' 조성\n• 요리 실습용 실과실 (어려우면 야호센터 연계)\n• 학급 무선청소기 구입\n• 방송 스피커 선 교체, 음악 스트리밍 구독권\n• 시청각실·강당 빔프로젝터 교체\n• 2027 급식 2차 배식 자리 배치"}], "polls": [{"q": "스포츠리그전, 내년에는 어떻게 할까요?", "opts": ["지금처럼 전 학년 운영", "희망 학년만 운영", "운영하지 않기(정규 체육 집중)"], "multi": 0}, {"q": "점심시간 10분 축소 운영, 어떻게 생각하세요?", "opts": ["찬성", "반대", "더 논의가 필요해요"], "multi": 0}, {"q": "별도 중간놀이 없이 쉬는 시간 10분만 운영", "opts": ["찬성", "반대", "더 논의가 필요해요"], "multi": 0}, {"q": "1학년 임원 선출, 중학년부터 하기", "opts": ["찬성", "반대"], "multi": 0}, {"q": "꿈자람 축제 운영 방식", "opts": ["올해처럼 운영", "강당 1·2부 공연 + 교실 부스", "더 논의가 필요해요"], "multi": 0}, {"q": "북적북적 독서행사·스포츠리그전 운영 시간", "opts": ["올해처럼 전일제", "행사별 2시간 정도로 축소"], "multi": 0}, {"q": "결석계 제출 방법", "opts": ["나이스로 제출", "지금처럼 홈페이지"], "multi": 0}, {"q": "문화체험의 날 운영비", "opts": ["스승의 날 물품비와 통합", "따로 운영"], "multi": 0}, {"q": "2027 자치학교 주제", "opts": ["올해처럼 예체능", "다른 주제로"], "multi": 0}, {"q": "재난 대피 훈련을 학년 교육과정(수업 시간)에 반영", "opts": ["찬성", "반대"], "multi": 0}]};
+function loadSeed() {
+  const now = Date.now(); let n = 0, m = 0;
+  SEED.posts.forEach((p, k) => {
+    const z = ZONES.findIndex(zz => zz.name === p.zone); if (z < 0) return;
+    const slot = p.slot < (PLOTS[z]?.slots.length || 0) ? p.slot : -1;
+    S.db.set(`posts/seed_${z}_${p.slot}`, { title: p.title, body: p.body, zone: z, slot, seed: 1, t: now + k }); n++;
+  });
+  SEED.polls.forEach((q, k) => { const id = 'seedpoll_' + String(k + 1).padStart(2, '0'); if (S.polls[id]) return; S.db.set('polls/' + id, { q: q.q, opts: q.opts, multi: q.multi ? 1 : 0, draft: 1, slot: -1, t: now + k }); m++; });
+  toast(`기본 게시물 ${n}개, 준비 투표 ${m}개를 넣었어요 📥`, 3500);
+}
+
 // ================================================================
 //  관리자
 // ================================================================
 $('bAdmin').addEventListener('click', () => openAdmin('post'));
+$('bLive').addEventListener('click', () => { const s = liveState(); if (s && !s.closed) openLive(); else openAdmin('poll'); });
+// ---------- 전자칠판 모드 (관리자 발표 화면) ----------
+function setBoard(on) {
+  S.board = on; document.body.classList.toggle('board-mode', on);
+  $('bBoard').textContent = on ? '📺 칠판 모드 끄기' : '📺 칠판 모드';
+  if (!on) S.view = 'follow';
+  $('bView').textContent = S.view === 'all' ? '🔍 내 캐릭터 따라가기' : '🗺️ 전체 보기';
+  document.querySelectorAll('.adm-only').forEach(b => b.classList.toggle('hidden', !S.isAdmin || (b.classList.contains('board-only') && !S.board)));
+  if (on) setChatMin(false);
+  resize();
+}
+$('bBoard').addEventListener('click', () => setBoard(!S.board));
+$('bView').addEventListener('click', () => { S.view = S.view === 'all' ? 'follow' : 'all'; setBoard(true); });
+let qrLib = null;
+$('bQR').addEventListener('click', async () => {
+  const url = location.href.split('#')[0];
+  showModal('qr', 'qr', m => m.replaceChildren(head('📱 폰·태블릿으로 들어오세요'), el('div', { class: 'm-body', style: 'text-align:center' },
+    el('div', { id: 'qrBox', style: 'display:flex;justify-content:center;margin:6px 0 14px', text: 'QR 코드를 만드는 중…' }),
+    el('div', { style: 'font-size:clamp(18px,2.4vw,30px);font-weight:800;word-break:break-all', text: url }),
+    el('div', { style: 'color:var(--sub);margin-top:8px', text: '카메라로 QR을 비추거나 주소를 입력하세요' }))));
+  try {
+    if (!qrLib) qrLib = await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = () => res(window.qrcode); sc.onerror = rej; document.head.append(sc); });
+    const qr = qrLib(0, 'M'); qr.addData(url); qr.make();
+    const n = qr.getModuleCount(), size = Math.min(innerWidth * .6, innerHeight * .5, 520), cell = size / (n + 8);
+    const cv2 = document.createElement('canvas'); cv2.width = cv2.height = Math.round(size); const x = cv2.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.fillStyle = '#111';
+    for (let r = 0; r < n; r++) for (let c2 = 0; c2 < n; c2++) if (qr.isDark(r, c2)) x.fillRect((c2 + 4) * cell, (r + 4) * cell, Math.ceil(cell), Math.ceil(cell));
+    cv2.style.cssText = 'border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.15);max-width:100%'; $('qrBox')?.replaceChildren(cv2);
+  } catch (e) { $('qrBox')?.replaceChildren('QR을 만들 수 없어요. 위 주소를 알려 주세요.'); }
+});
 function compressImage(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file); const img = new Image();
@@ -1290,6 +1377,14 @@ function compressImage(file) {
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 읽을 수 없어요')); };
     img.src = url;
   });
+}
+function launchDraft(qid, data) { // 준비된 투표를 즉석 투표로 띄우기
+  const p = data || S.polls[qid]; if (!p) return;
+  const prev = liveState(); if (prev && !prev.closed) { S.liveSeen = prev.qid; S.db.set(`polls/${prev.qid}/closed`, 1); }
+  const slot = freeSlot(Object.fromEntries(Object.entries(S.polls).filter(([id]) => id !== qid)), POLL_SLOTS.length);
+  S.db.set('polls/' + qid, { q: p.q, opts: p.opts, multi: p.multi ? 1 : 0, live: 1, slot, t: Date.now() });
+  S.db.set('live', { qid, t: Date.now() });
+  toast('📣 모두에게 투표 창을 띄웠어요!');
 }
 function freeSlot(items, n) { const used = new Set(Object.values(items).map(p => p && p.slot)); for (let i = 0; i < n; i++) if (!used.has(i)) return i; return -1; }
 function openAdmin(tab = 'post') {
@@ -1312,7 +1407,7 @@ function openAdmin(tab = 'post') {
         urlIn.addEventListener('change', showPrev);
         const sws = el('div', { class: 'chips' }, ...ZONES.map((zn, z) => el('button', { class: 'chip' + (keep.zone === z ? ' on' : ''), text: zoneName(z), style: keep.zone === z ? `background:${zoneColor(z)};border-color:${zoneColor(z)}` : '', onclick: () => { keep.zone = z; build(); } })));
         const zonePosts = Object.values(S.posts).filter(q => (q.zone | 0) === keep.zone);
-        const free = freeSlot(zonePosts, 4);
+        const nSlots = PLOTS[keep.zone]?.slots.length || 0, free = freeSlot(zonePosts, nSlots);
         body.replaceChildren(tabsRow(),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '제목' }), title),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '내용 (https:// 주소를 쓰면 자동으로 링크가 돼요)' }), txt),
@@ -1323,33 +1418,46 @@ function openAdmin(tab = 'post') {
             const t = title.value.trim(); if (!t) { toast('제목을 입력해 주세요'); return; }
             const img = keep.img || safeImg(urlIn.value.trim()) || null;
             const lk = linkIn.value.trim(); if (lk && !/^https:\/\//.test(lk)) { toast('링크는 https:// 로 시작해야 해요'); return; }
-            S.db.push('posts', { title: t.slice(0, 40), body: txt.value.trim().slice(0, 2000), link: lk ? lk.slice(0, 500) : null, img, zone: keep.zone, slot: freeSlot(zonePosts, 4), t: Date.now() });
+            S.db.push('posts', { title: t.slice(0, 40), body: txt.value.trim().slice(0, 2000), link: lk ? lk.slice(0, 500) : null, img, zone: keep.zone, slot: freeSlot(zonePosts, nSlots), t: Date.now() });
             title.value = ''; txt.value = ''; urlIn.value = ''; linkIn.value = ''; keep.img = null; toast(`${zoneName(keep.zone)} 구역에 게시물을 올렸어요 📋`); build();
-          } }), el('span', { style: 'font-size:13px;color:var(--sub)', text: free < 0 ? '이 구역 게시판 자리가 꽉 찼어요 — 목록에서만 보여요' : `${zoneName(keep.zone)} 빈자리 ${4 - zonePosts.length}개` })));
+          } }), el('span', { style: 'font-size:13px;color:var(--sub)', text: free < 0 ? '이 구역 게시판 자리가 꽉 찼어요 — 목록에서만 보여요' : `${zoneName(keep.zone)} 빈자리 ${Math.max(0, nSlots - zonePosts.length)}개` })));
         showPrev();
       } else if (cur === 'poll') {
         const q = keep.q || el('input', { type: 'text', maxlength: '60', placeholder: '예) 이번 학기 가장 기억에 남는 활동은?' });
         const ops = keep.ops || el('textarea', { placeholder: '선택지를 한 줄에 하나씩 적어 주세요\n예)\n현장체험학습\n학급 운동회\n과학 실험 주간', style: 'min-height:120px' });
         const multi = keep.multi || el('input', { type: 'checkbox' }); const hide = keep.hide || el('input', { type: 'checkbox' });
-        const live = keep.live || el('input', { type: 'checkbox', onchange: () => build() });
-        Object.assign(keep, { q, ops, multi, hide, live });
-        const ls = liveState();
+        if (!keep.mode) keep.mode = 'draft';
+        Object.assign(keep, { q, ops, multi, hide });
+        const ls = liveState(), mode = keep.mode;
+        const drafts = sortedEntries(S.polls).filter(([, p]) => p && p.draft);
+        const MODES = [['draft', '📋 준비해 두기', '지금은 아무에게도 안 보여요. 아래 목록에서 원할 때 [📣 지금 띄우기]를 누르면 즉석 투표로 떠요.'],
+          ['live', '📣 지금 바로 띄우기', '접속한 모든 사람 화면에 바로 투표 창이 떠요. 투표하기 전엔 닫을 수 없고, 모두 투표하거나 관리자가 끝내면 결과가 모두에게 함께 떠요.'],
+          ['booth', '🗳️ 투표소에만 올리기', '투표소에 투표함으로 놓여요. 각자 원할 때 찾아가서 투표해요.']];
         body.replaceChildren(tabsRow(),
-          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '질문' }), q),
-          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '선택지 (2~10개)' }), ops),
-          el('div', { class: 'adm-sec row' }, el('label', { class: 'chk' }, multi, '여러 개 선택 허용'), live.checked ? null : el('label', { class: 'chk' }, hide, '결과는 마감 후 공개')),
-          el('div', { class: 'adm-sec', style: 'background:#fff0ea;border-radius:12px;padding:10px 12px' },
-            el('label', { class: 'chk', style: 'font-weight:800' }, live, '📣 즉석 투표로 지금 모두에게 바로 띄우기'),
-            el('div', { style: 'font-size:13px;color:var(--sub);margin-top:4px;line-height:1.5', text: '접속한 모든 사람 화면에 투표 창이 떠요. 투표하기 전엔 닫을 수 없고, 모두 투표하거나 관리자가 끝내면 결과가 모두에게 함께 떠요.' }),
-            ls && !ls.closed ? el('div', { style: 'font-size:13px;color:#c0392b;margin-top:4px', text: '※ 진행 중인 즉석 투표가 있어요. 새로 시작하면 그 투표는 끝나요.' }) : null),
-          el('button', { class: 'btn ' + (live.checked ? 'primary' : 'teal'), text: live.checked ? '📣 즉석 투표 시작하기' : '투표 만들기', onclick: () => {
+          el('div', { class: 'adm-sec', style: 'background:#fff6f1;border:1.5px solid #ffd8c7;border-radius:14px;padding:12px' },
+            el('span', { class: 'lab', style: 'color:#c4532b', text: `📋 준비된 투표 ${drafts.length}개 — 누르면 바로 모두에게 떠요` }),
+            ls && !ls.closed ? el('div', { style: 'font-size:13px;color:#c0392b;margin-bottom:6px', text: `※ 지금 즉석 투표 진행 중: "${ls.p.q}" (${ls.done}/${ls.total}명) — 새로 띄우면 이 투표는 끝나요.` }) : null,
+            ...(drafts.length ? drafts.map(([id, p], k) => el('div', { class: 'mng' },
+              el('span', { style: 'font-weight:800;color:var(--sub);font-size:13px', text: String(k + 1) }),
+              el('span', { class: 'tt', title: p.q, text: p.q }),
+              el('span', { style: 'font-size:12px;color:var(--sub)', text: `선택지 ${(Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {})).length}개` }),
+              el('button', { class: 'btn sm primary', text: '📣 지금 띄우기', onclick: () => launchDraft(id) }),
+              el('button', { class: 'btn sm ghost', text: '🗑', title: '삭제', onclick: () => { if (confirm('준비된 투표를 지울까요?')) S.db.remove('polls/' + id); } })))
+              : [el('div', { style: 'font-size:13px;color:var(--sub)', text: '아직 없어요. 아래에서 "준비해 두기"로 만들어 두세요.' })])),
+          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '새 투표 — 질문' }), q),
+          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '선택지 (2~10개, 한 줄에 하나)' }), ops),
+          el('div', { class: 'adm-sec row' }, el('label', { class: 'chk' }, multi, '여러 개 선택 허용'), mode === 'booth' ? el('label', { class: 'chk' }, hide, '결과는 마감 후 공개') : null),
+          el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '어떻게 할까요?' }),
+            el('div', { class: 'chips' }, ...MODES.map(([k, l]) => el('button', { class: 'chip' + (mode === k ? ' on' : ''), text: l, onclick: () => { keep.mode = k; build(); } }))),
+            el('div', { style: 'font-size:13px;color:var(--sub);margin-top:6px;line-height:1.5', text: MODES.find(m => m[0] === mode)[2] })),
+          el('button', { class: 'btn ' + (mode === 'live' ? 'primary' : 'teal'), text: mode === 'live' ? '📣 즉석 투표 시작하기' : mode === 'draft' ? '📋 준비 목록에 넣기' : '🗳️ 투표 만들기', onclick: () => {
             const qq = q.value.trim(); const list = ops.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10);
             if (!qq) { toast('질문을 입력해 주세요'); return; } if (list.length < 2) { toast('선택지를 2개 이상 적어 주세요'); return; }
-            const isLive = live.checked; const prev = liveState();
-            if (isLive && prev && !prev.closed) { S.liveSeen = prev.qid; S.db.set(`polls/${prev.qid}/closed`, 1); }
-            const qid = S.db.push('polls', { q: qq.slice(0, 60), opts: list.map(s => s.slice(0, 50)), multi: multi.checked ? 1 : 0, hide: !isLive && hide.checked ? 1 : null, live: isLive ? 1 : null, slot: freeSlot(S.polls, POLL_SLOTS.length), t: Date.now() });
-            if (isLive) S.db.set('live', { qid, t: Date.now() });
-            q.value = ''; ops.value = ''; live.checked = false; toast(isLive ? '📣 모두에게 투표 창을 띄웠어요!' : '투표를 만들었어요! 투표소에 나타나요 🗳️'); if (!isLive) build();
+            const data = { q: qq.slice(0, 60), opts: list.map(s => s.slice(0, 50)), multi: multi.checked ? 1 : 0, t: Date.now() };
+            if (mode === 'draft') { S.db.push('polls', { ...data, draft: 1, slot: -1 }); toast('준비 목록에 넣었어요 📋'); }
+            else if (mode === 'live') { const qid = S.db.push('polls', { ...data, draft: 1, slot: -1 }); launchDraft(qid, data); }
+            else { S.db.push('polls', { ...data, hide: hide.checked ? 1 : null, slot: freeSlot(S.polls, POLL_SLOTS.length) }); toast('투표를 만들었어요! 투표소에 나타나요 🗳️'); }
+            q.value = ''; ops.value = ''; multi.checked = false; if (mode !== 'live') build();
           } }));
       } else if (cur === 'notice') {
         const nt = el('textarea', { maxlength: '200', placeholder: '예) 5분 뒤에 무대 앞에서 마무리 인사를 해요!' }); nt.value = S.notice?.m || '';
@@ -1361,7 +1469,7 @@ function openAdmin(tab = 'post') {
             el('p', { style: 'margin:0 0 8px;font-size:14px;color:var(--sub)', text: '접속한 모든 사람을 무대 앞으로 순간이동시켜요. 마무리 인사나 결과 발표 때 써 보세요.' }),
             el('button', { class: 'btn teal', text: '📣 무대 앞으로 모두 부르기', onclick: () => { if (confirm('모든 사람을 무대 앞으로 부를까요?')) S.db.set('summon', { t: Date.now() }); } })));
       } else {
-        const posts = sortedEntries(S.posts), polls = sortedEntries(S.polls);
+        const posts = sortedEntries(S.posts), polls = sortedEntries(S.polls).filter(([, p]) => p && !p.draft);
         body.replaceChildren(tabsRow(),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: `게시물 ${posts.length}개` }),
             ...(posts.length ? posts.map(([id, p]) => el('div', { class: 'mng' }, el('span', { class: 'tt', text: p.title }), el('span', { style: 'font-size:12px;color:var(--sub)', text: '💬' + Object.keys(S.comments[id] || {}).length }),
@@ -1369,6 +1477,9 @@ function openAdmin(tab = 'post') {
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: `투표 ${polls.length}개` }),
             ...(polls.length ? polls.map(([id, p]) => el('div', { class: 'mng' }, el('span', { class: 'tt', text: p.q }), el('span', { style: 'font-size:12px;color:var(--sub)', text: (p.closed ? '마감 · ' : '') + Object.keys(S.votes[id] || {}).length + '명' }),
               el('button', { class: 'btn sm', text: '열기', onclick: () => openPoll(id) }), el('button', { class: 'btn sm', text: p.closed ? '재개' : '마감', onclick: () => S.db.set(`polls/${id}/closed`, p.closed ? null : 1) }))) : [el('div', { class: 'empty', style: 'padding:8px', text: '없음' })])),
+          el('div', { class: 'adm-sec', style: 'background:#eef6ff;border-radius:14px;padding:12px' }, el('span', { class: 'lab', text: '협의회 기본 데이터' }),
+            el('div', { style: 'font-size:13px;color:var(--sub);margin-bottom:8px;line-height:1.5', text: `1·2학기 되돌아보기 협의회 자료로 만든 게시물 ${SEED.posts.length}개(구역별 공통·1학기·2학기, 전체 협의 안건)와 준비 투표 ${SEED.polls.length}개를 넣어요. 이미 있으면 내용만 새로 덮어쓰고 댓글은 그대로 남아요.` }),
+            el('button', { class: 'btn primary', text: '📥 기본 게시물·준비 투표 넣기', onclick: () => { if (confirm('협의회 기본 게시물과 준비 투표를 넣을까요?')) loadSeed(); } })),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '결과 저장' }), el('div', { class: 'row' },
             el('button', { class: 'btn teal', text: '📥 댓글·투표 결과 엑셀(CSV) 받기', onclick: exportCSV }))),
           el('div', { class: 'adm-sec', style: 'margin-top:18px' }, el('span', { class: 'lab', text: '정리' }), el('div', { class: 'row' },
@@ -1389,7 +1500,7 @@ function exportCSV() {
     rows.push(['게시물', zn, p.title, '관리자', p.body, '', dt(p.t)]);
     for (const [cid, c] of sortedEntries(S.comments[pid])) rows.push(['댓글', zn, p.title, c.n, c.m, Object.keys(S.likes[pid]?.[cid] || {}).length, dt(c.t)]);
   }
-  for (const [qid, p] of sortedEntries(S.polls)) {
+  for (const [qid, p] of sortedEntries(S.polls).filter(([, p]) => p && !p.draft)) {
     const opts = Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {}); const counts = opts.map(() => 0); const vs = Object.values(S.votes[qid] || {});
     vs.forEach(v => String(v).split(',').forEach(i => { if (counts[+i] !== undefined) counts[+i]++; }));
     opts.forEach((o, i) => rows.push(['투표', '', p.q, '', o, counts[i], dt(p.t)]));
@@ -1442,12 +1553,12 @@ const doEnter = () => {
   S.joined = true;
   $('login').classList.add('hidden'); ['hud', 'chat'].forEach(i => $(i).classList.remove('hidden'));
   document.body.classList.add('joined'); if (IS_TOUCH || innerHeight < 560) setChatMin(true);
-  $('bAdmin').classList.toggle('hidden', !S.isAdmin);
+  document.querySelectorAll('.adm-only').forEach(b => b.classList.toggle('hidden', !S.isAdmin || (b.classList.contains('board-only') && !S.board)));
   renderBanner();
   if (S.live && S.polls[S.live.qid]?.closed) S.liveSeen = S.live.qid;
   onLiveChange();
   toast(IS_TOUCH ? '오른쪽 아래 조이스틱이나 화면 터치로 걸어다녀요. 게시판을 누르면 열려요! 🙌' : '방향키나 클릭으로 걸어다니고, 게시판 앞에서 Space! 🙌', 4500);
-  if (S.isAdmin && !Object.keys(S.posts).length) setTimeout(() => toast('⚙️ 관리자 버튼에서 게시물·투표를 올려 보세요', 4000), 600);
+  if (S.isAdmin && !Object.keys(S.posts).length) setTimeout(() => toast('⚙️ 관리자 → 🧹 관리·내보내기에서 협의회 기본 게시물을 넣을 수 있어요', 4500), 600);
 };
 $('enterBtn').addEventListener('click', doEnter);
 ['nameIn', 'pinIn'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) doEnter(); }));
