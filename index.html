@@ -255,6 +255,19 @@ body.board-mode .z-tabs .tab{font-size:17px}
 .ov.bb{background:#fff;color:#3b2f2a;font-size:12px;font-weight:600;line-height:1.35;padding:5px 9px;border-radius:10px;white-space:normal;width:max-content;max-width:150px;transform:translate(-50%,-100%);box-shadow:0 2px 8px rgba(0,0,0,.18);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .ov.nt{color:#e9f5ec;font-size:11px;font-weight:700;width:92px;white-space:normal;text-align:center;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
+/* 감정 표현 */
+#bEmote{position:fixed;right:18px;bottom:18px;z-index:11;width:56px;height:56px;border-radius:50%;border:0;background:#fffdf9;box-shadow:0 6px 18px rgba(0,0,0,.2);font-size:28px;cursor:pointer}
+.touch #bEmote{bottom:152px;right:36px;width:50px;height:50px;font-size:25px}
+#emoPal{position:fixed;right:18px;bottom:84px;z-index:12;background:#fffdf9;border-radius:18px;box-shadow:var(--shadow);padding:10px;width:248px}
+.touch #emoPal{bottom:212px}
+#emoPal .eh{font-size:12px;font-weight:800;color:var(--sub);margin:2px 4px 6px}
+#emoPal .eg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+#emoPal button{border:0;background:#f7efe6;border-radius:12px;height:48px;font-size:24px;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+#emoPal button:active{transform:scale(.92)}
+#emoPal button small{font-size:10px;font-weight:700;color:var(--sub);margin-top:2px}
+#emoPal button kbd{position:absolute;top:2px;left:5px;font-size:9px;color:#b9aba0;font-family:inherit}
+.ov.em{font-size:28px;transform:translate(-50%,-100%);filter:drop-shadow(0 2px 3px rgba(0,0,0,.2))}
+
 /* 즉석 투표 */
 #liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
 body.live-on #banner{top:114px}
@@ -344,6 +357,8 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 </div>
 
 <div id="hint" class="hidden"></div>
+<button id="bEmote" class="hidden" aria-label="감정 표현">😊</button>
+<div id="emoPal" class="hidden"></div>
 <div id="joy"><div id="joyKnob"></div></div>
 
 <div id="side" class="hidden">
@@ -680,7 +695,7 @@ const S = {
   players: {}, pos: {}, posts: {}, polls: {}, votes: {}, comments: {}, likes: {}, chat: {},
   notice: null, others: {}, bubbles: {}, path: null, pendingOpen: null, modal: null,
   dyn: new Set(), objects: [], near: null, sideTab: 'posts', sideOpen: false, chatSeen: null, summonSeen: undefined,
-  noticeDismissed: null, lastChatSend: 0, board: false, view: 'follow', room: -1, lastMat: -1
+  noticeDismissed: null, lastChatSend: 0, board: false, view: 'follow', room: -1, lastMat: -1, emotes: {}, emoSeen: {}, emoInit: false
 };
 const store = FIREBASE_CONFIG ? localStorage : sessionStorage; // 데모는 탭마다 다른 사람
 let uid = store.getItem('evalplaza-uid');
@@ -940,6 +955,30 @@ function drawObjects(c, t) {
     }
   }
 }
+// ---------- 감정 표현 · 동작 (채팅에는 안 남아요) ----------
+const EMOS = ['👍', '❤️', '😂', '👏', '🎉', '😮', '🤔', '🙏'];
+const ACTS = [{ k: 'wave', i: '👋', n: '인사' }, { k: 'jump', i: '🦘', n: '점프' }, { k: 'dance', i: '💃', n: '춤' }, { k: 'spin', i: '🌀', n: '빙글' }];
+const EMO_MS = 2600; let emoLast = 0;
+function sendEmote(e) { if (!S.joined) return; const now = Date.now(); if (now - emoLast < 700) return; emoLast = now; S.db.set('emote/' + uid, { e, t: now }); $('emoPal').classList.add('hidden'); }
+function emoteAnim(id, now) { // 동작에 따라 캐릭터 위치·방향 살짝 바꾸기
+  const em = S.emotes[id]; if (!em) return null; const age = now - em.start; if (age > EMO_MS) { delete S.emotes[id]; return null; }
+  const p = age / EMO_MS, r = { p, icon: (ACTS.find(a => a.k === em.e) || {}).i || em.e, dx: 0, dy: 0, dir: null };
+  if (em.e === 'jump') r.dy = -Math.abs(Math.sin(p * Math.PI * 4)) * 16;
+  if (em.e === 'dance') { r.dx = Math.sin(p * Math.PI * 10) * 5; r.dy = -Math.abs(Math.sin(p * Math.PI * 10)) * 4; r.dir = [0, 2, 0, 1][Math.floor(p * 12) % 4]; }
+  if (em.e === 'spin') r.dir = [0, 2, 3, 1][Math.floor(p * 16) % 4];
+  if (em.e === 'wave') { r.dy = -Math.abs(Math.sin(p * Math.PI * 6)) * 5; r.dir = 0; }
+  return r;
+}
+function buildEmotePalette() {
+  const pal = $('emoPal');
+  pal.append(el('div', { class: 'eh', text: '감정 표현' + (IS_TOUCH ? '' : ' (숫자키 1~8)') }),
+    el('div', { class: 'eg' }, ...EMOS.map((e, i) => el('button', { title: e, onclick: () => sendEmote(e) }, IS_TOUCH ? null : el('kbd', { text: String(i + 1) }), e))),
+    el('div', { class: 'eh', text: '동작' }),
+    el('div', { class: 'eg', style: 'margin-bottom:0' }, ...ACTS.map(a => el('button', { onclick: () => sendEmote(a.k) }, a.i, el('small', { text: a.n })))));
+  $('bEmote').addEventListener('click', e => { e.stopPropagation(); pal.classList.toggle('hidden'); });
+  document.addEventListener('pointerdown', e => { if (!pal.contains(e.target) && e.target !== $('bEmote')) pal.classList.add('hidden'); });
+}
+
 // ---------- 글자 레이어: 지도 위 글자는 모두 HTML 텍스트(선명하게) ----------
 const OVW = $('ovw'); let ovDyn = [], ovT = 0; const OVP = new Map();
 function ovEl(cls, x, y, text, css) { const e = document.createElement('div'); e.className = 'ov ' + cls; e.textContent = text; e.style.left = x + 'px'; e.style.top = y + 'px'; if (css) e.style.cssText += css; OVW.append(e); return e; }
@@ -976,7 +1015,9 @@ function updateOverlay(list, visible) {
   const seen = new Set(), tnow = Date.now();
   for (const a of list) {
     if (!visible(a)) continue; seen.add(a.id);
-    let o = OVP.get(a.id); if (!o) { o = { nm: ovEl('nm', 0, 0, ''), bb: ovEl('bb', 0, 0, '') }; OVP.set(a.id, o); }
+    let o = OVP.get(a.id); if (!o) { o = { nm: ovEl('nm', 0, 0, ''), bb: ovEl('bb', 0, 0, ''), em: ovEl('em', 0, 0, '') }; OVP.set(a.id, o); }
+    const an = a.anim; o.em.style.display = an ? '' : 'none';
+    if (an) { if (o.em.textContent !== an.icon) o.em.textContent = an.icon; o.em.style.left = (a.x + (S.bubbles[a.id]?.until > tnow ? 30 : 0)) + 'px'; o.em.style.top = (a.y - 48 - an.p * 22 + (an.dy || 0)) + 'px'; o.em.style.opacity = String(Math.min(1, (1 - an.p) / .3)); }
     const name = (a.info.a ? '👑 ' : '') + String(a.info.n || '?'); if (o.nm.textContent !== name) o.nm.textContent = name;
     o.nm.className = 'ov nm' + (a.me ? ' me' : '') + (a.info.a ? ' ad' : '');
     o.nm.style.left = a.x + 'px'; o.nm.style.top = (a.y + 4) + 'px';
@@ -984,7 +1025,7 @@ function updateOverlay(list, visible) {
     o.bb.style.display = show ? '' : 'none';
     if (show) { if (o.bb.textContent !== b.m) o.bb.textContent = b.m; o.bb.style.left = a.x + 'px'; o.bb.style.top = (a.y - 50) + 'px'; }
   }
-  for (const [id, o] of OVP) if (!seen.has(id)) { o.nm.remove(); o.bb.remove(); OVP.delete(id); }
+  for (const [id, o] of OVP) if (!seen.has(id)) { o.nm.remove(); o.bb.remove(); o.em.remove(); OVP.delete(id); }
 }
 buildOverlay(); // 처음 광장 글자
 function render(time) {
@@ -1000,9 +1041,9 @@ function render(time) {
   for (const [id, o] of Object.entries(S.others)) { if (!S.players[id] || id === uid || (o.room ?? -1) !== S.room) continue; list.push({ id, x: o.x, y: o.y, dir: o.dir, moving: o.moving, info: S.players[id] }); }
   if (S.joined) list.push({ id: uid, x: me.x, y: me.y, dir: me.dir, moving: me.moving, info: { n: me.name, ...me.look, a: S.isAdmin ? 1 : 0 }, me: true });
   list.sort((a, b) => a.y - b.y);
-  const pad = 60;
+  const pad = 60, nowP = performance.now();
   for (const a of list) { if (a.x < cam.x - pad || a.x > cam.x + VW + pad || a.y < cam.y - pad || a.y > cam.y + VH + pad) continue;
-    drawAvatar(ctx, a.x, a.y, a.info, a.dir, t + (a.id.charCodeAt(1) || 0), a.moving, !!a.info.a); }
+    const an = a.anim = emoteAnim(a.id, nowP); drawAvatar(ctx, a.x + (an?.dx || 0), a.y + (an?.dy || 0), a.info, an?.dir ?? a.dir, t + (a.id.charCodeAt(1) || 0), a.moving || (an && an.dy !== 0), !!a.info.a); }
   updateOverlay(list, a => !(a.x < cam.x - pad || a.x > cam.x + VW + pad || a.y < cam.y - pad || a.y > cam.y + VH + pad));
 }
 
@@ -1015,6 +1056,7 @@ let lastSent = '', lastSentT = 0, stuckT = 0;
 const posStr = () => `${Math.round(me.x)},${Math.round(me.y)},${me.dir},${me.moving ? 1 : 0},${S.room}`;
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (IS_TOUCH) document.body.classList.add('touch');
+buildEmotePalette();
 const JOY = { on: false, x: 0, y: 0, id: null };
 (() => {
   const pad = $('joy'), knob = $('joyKnob'), R0 = 42;
@@ -1099,6 +1141,7 @@ addEventListener('keydown', e => {
   if (S.modal || !$('linkWrap').classList.contains('hidden')) return;
   if (e.key === 'Enter') { e.preventDefault(); setChatMin(false); $('chatIn').focus(); return; }
   if ((e.code === 'Space' || e.code === 'KeyE') && S.near) { e.preventDefault(); openObj(S.near); return; }
+  if (/^Digit[1-8]$/.test(e.code)) { sendEmote(EMOS[+e.code.slice(5) - 1]); return; }
   if (e.code.startsWith('Arrow') || ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { K[e.code] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { K[e.code] = false; });
@@ -1124,6 +1167,9 @@ function subscribe() {
   db.on('polls', v => { S.polls = v || {}; rebuildObjects(); refreshSideAndModal('poll'); onLiveChange(); });
   db.on('votes', v => { S.votes = v || {}; refreshSideAndModal('poll'); onLiveChange(); });
   db.on('live', v => { S.live = v; onLiveChange(); });
+  db.on('emote', v => { // 처음 받은 값은 지난 것이라 건너뛰고, 새로 바뀐 것만 보여줘요
+    for (const [id, x] of Object.entries(v || {})) { if (!x || !x.e) continue; const seen = S.emoSeen[id]; S.emoSeen[id] = x.t; if (S.emoInit && seen !== x.t) S.emotes[id] = { e: String(x.e).slice(0, 8), start: performance.now() }; }
+    S.emoInit = true; });
   db.on('comments', v => { S.comments = v || {}; refreshSideAndModal('post'); });
   db.on('likes', v => { S.likes = v || {}; if (S.modal?.kind === 'post' || S.modal?.kind === 'zone') S.modal.refresh(); });
   db.on('chat', v => onChat(v || {}), { limit: 80 });
@@ -1477,6 +1523,7 @@ $('bHelp').addEventListener('click', () => showModal('help', 'help', m => m.repl
     el('li', {}, '방 안의 ', el('b', { text: '🏠 방명록' }), ' 이나 위쪽 ', el('b', { text: '📋 한눈에 보기' }), ' 로 방 전체 의견과 활동별 댓글을 한꺼번에 봐요.'),
     el('li', {}, '게시판·투표함을 클릭하거나, 가까이 가서 ', el('kbd', { class: 'k', text: 'Space' }), ' 를 누르면 열려요.'),
     el('li', {}, el('kbd', { class: 'k', text: 'Enter' }), ' 로 채팅을 시작해요. 말풍선이 머리 위에 떠요.'),
+    el('li', {}, '오른쪽 아래 ', el('b', { text: '😊' }), ' 버튼(또는 숫자키 1~8)으로 감정 표현과 동작(인사·점프·춤·빙글)을 해요. 채팅창엔 안 남아요.'),
     el('li', {}, '오른쪽 위 ', el('b', { text: '📋 목록' }), '에서 게시물·투표를 바로 열 수 있어요.'),
     el('li', {}, '댓글의 🤍 를 눌러 공감을 표시하고, ', el('b', { text: '익명으로 쓰기' }), '도 할 수 있어요.')),
     el('div', { style: 'margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap' },
@@ -1840,7 +1887,7 @@ const doEnter = (resume) => {
   S.db.presence('pos/' + uid, posStr);
   S.joined = true;
   $('login').classList.add('hidden'); ['hud', 'chat'].forEach(i => $(i).classList.remove('hidden'));
-  document.body.classList.add('joined'); if (IS_TOUCH || innerHeight < 560) setChatMin(true);
+  document.body.classList.add('joined'); $('bEmote').classList.remove('hidden'); if (IS_TOUCH || innerHeight < 560) setChatMin(true);
   document.querySelectorAll('.adm-only').forEach(b => b.classList.toggle('hidden', !S.isAdmin || (b.classList.contains('board-only') && !S.board)));
   renderBanner();
   if (S.live && S.polls[S.live.qid]?.closed) S.liveSeen = S.live.qid;
