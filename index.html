@@ -1507,6 +1507,7 @@ function noticeShow(i) { // 공지 크게 보기 (발표 판 크게 보기와 �
 }
 function renderBanner() {
   const b = $('banner'), n = S.notice;
+  b.classList.add('hidden'); return; // 공지는 위쪽 팝업으로 띄우지 않아요 (게시판을 눌러서만 보기)
   if (!S.joined || !n || !n.m || S.noticeDismissed === n.t) { b.classList.add('hidden'); return; }
   $('bannerT').textContent = noticeFlat(n); b.classList.remove('hidden');
 }
