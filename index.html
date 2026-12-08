@@ -247,6 +247,7 @@ body.board-mode .z-tabs .tab{font-size:17px}
 .ov{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:800;line-height:1.15;pointer-events:none;letter-spacing:-.2px}
 .ov.lb{color:#fff;border-radius:999px;padding:4px 10px}
 .ov.tg{background:rgba(40,30,25,.84);color:#fff;font-size:10.5px;padding:3px 7px;border-radius:999px;max-width:118px;overflow:hidden;text-overflow:ellipsis}
+.ov.tg.big{font-size:13px;padding:5px 11px;max-width:none}
 .ov.bd{color:#fff;font-size:10px;padding:2px 6px;border-radius:999px;min-width:18px;text-align:center}
 .ov.gb{background:rgba(255,255,255,.82);color:#3b2f2a;font-size:11px;padding:3px 7px;border-radius:999px}
 .ov.gb.on{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.18)}
@@ -639,12 +640,12 @@ const GATES = []; // 구역 번호 → { mats, frame, side, front }
 (function planGates() {
   const sides = { t: [], b: [], l: [], r: [] };
   ZONES.forEach((z, i) => (sides[z.side] || sides.b).push(i));
-  const row = (list, my, fy, fronty) => list.forEach((z, k) => { const x = Math.round(HUB_W / 2 - (list.length * 4 - 2) / 2) + k * 4;
-    GATES[z] = { z, mats: [[x, my], [x + 1, my]], frame: [[x, fy], [x + 1, fy]], front: [x, fronty] }; });
-  const col = (list, mx, fx, frontx) => list.forEach((z, k) => { const y = Math.round(HUB_H / 2 - (list.length * 4 - 2) / 2) + k * 4;
-    GATES[z] = { z, mats: [[mx, y], [mx, y + 1]], frame: [[fx, y], [fx, y + 1]], front: [frontx, y] }; });
-  row(sides.t.slice(0, 7), 3, 2, 4); row(sides.b.slice(0, 7), HUB_H - 4, HUB_H - 3, HUB_H - 5);
-  col(sides.l.slice(0, 4), 2, 1, 3); col(sides.r.slice(0, 4), HUB_W - 3, HUB_W - 2, HUB_W - 4);
+  const row = (side, list, my, fy, fronty) => list.forEach((z, k) => { const x = Math.round(HUB_W / 2 - (list.length * 4 - 2) / 2) + k * 4;
+    GATES[z] = { z, side, mats: [[x, my], [x + 1, my]], frame: [[x, fy], [x + 1, fy]], front: [x, fronty] }; });
+  const col = (side, list, mx, fx, frontx) => list.forEach((z, k) => { const y = Math.round(HUB_H / 2 - (list.length * 4 - 2) / 2) + k * 4;
+    GATES[z] = { z, side, mats: [[mx, y], [mx, y + 1]], frame: [[fx, y], [fx, y + 1]], front: [frontx, y] }; });
+  row('t', sides.t.slice(0, 7), 3, 2, 4); row('b', sides.b.slice(0, 7), HUB_H - 4, HUB_H - 3, HUB_H - 5);
+  col('l', sides.l.slice(0, 4), 2, 1, 3); col('r', sides.r.slice(0, 4), HUB_W - 3, HUB_W - 2, HUB_W - 4);
 })();
 const POLL_SLOTS = [[24,11],[27,11],[30,11],[24,14],[27,14],[30,14],[24,17],[27,17],[30,17]];
 const NX = 16, NY = 6; // 공지 칠판
@@ -673,16 +674,25 @@ function buildHub() {
 // ---------- 방 안 ----------
 const ROOM_W = 19, ROOM_COLS = 4;
 function buildRoom(z) {
-  const n = zonePosts(z).length, rows = Math.max(2, Math.ceil((n + 1) / ROOM_COLS)), H = 4 + rows * 3 + 3;
-  newGrid(ROOM_W, H);
+  // 들어온 방향 그대로 이어지게: 광장 위쪽 문 → 방 아래에서 위로, 아래쪽 문 → 방 위에서 아래로, 왼쪽 문 → 방 오른쪽에서 왼쪽으로, 오른쪽 문 → 그 반대
+  const side = GATES[z]?.side || 't', n = zonePosts(z).length, rows = Math.max(2, Math.ceil(n / ROOM_COLS));
+  let W = ROOM_W, H, bx0 = 3, by0 = 4, door, entry, gb, dir, signY = TS, doorLab;
+  if (side === 't') { H = by0 + rows * 3 + 5; door = [[8, H - 1], [9, H - 1], [10, H - 1]]; entry = [9, H - 3]; gb = [4, H - 4]; dir = 3; doorLab = [9.5, H - 1.6]; }
+  else if (side === 'b') { by0 = 7; H = by0 + rows * 3 + 1; door = [[8, 1], [9, 1], [10, 1]]; entry = [9, 3]; gb = [4, 3]; dir = 0; signY = .55 * TS; doorLab = [9.5, 2.55]; }
+  else { W = 24; if (side === 'r') bx0 = 8; H = Math.max(by0 + rows * 3 + 2, 14); const yd = Math.floor(H / 2) - 1;
+    if (side === 'l') { door = [[W - 1, yd], [W - 1, yd + 1], [W - 1, yd + 2]]; entry = [W - 3, yd + 1]; gb = [W - 4, yd - 3]; dir = 1; doorLab = [W - 2.2, yd + 3.4]; }
+    else { door = [[0, yd], [0, yd + 1], [0, yd + 2]]; entry = [2, yd + 1]; gb = [3, yd - 3]; dir = 2; doorLab = [2.2, yd + 3.4]; } }
+  newGrid(W, H);
   fill(0, 0, MW - 1, MH - 1, 6); fill(1, 2, MW - 2, MH - 2, 1);     // 벽 + 나무 바닥
-  const door = [8, 9, 10]; door.forEach(x => { G[(MH - 1) * MW + x] = 10; ZG[(MH - 1) * MW + x] = -2; }); // 나가는 문
-  const slots = []; for (let r = 0; r < rows; r++) for (let c2 = 0; c2 < ROOM_COLS; c2++) slots.push([3 + c2 * 4, 4 + r * 3]);
+  door.forEach(([x, y]) => { G[y * MW + x] = 10; ZG[y * MW + x] = -2; }); // 나가는 문
+  const slots = []; for (let r = 0; r < rows; r++) for (let c2 = 0; c2 < ROOM_COLS; c2++) slots.push([bx0 + c2 * 4, by0 + r * 3]);
   const cv = paintTiles(), c = cv.getContext('2d'), col = zoneColor(z);
   c.globalAlpha = .35; c.fillStyle = col; c.fillRect(0, 0, MW * TS, 2 * TS); c.globalAlpha = .08; c.fillRect(TS, 2 * TS, (MW - 2) * TS, (MH - 3) * TS); c.globalAlpha = 1;
-  c.save(); c.globalAlpha = .12; c.font = '120px ' + FAM(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ZONES[z].icon, MW * TS / 2, MH * TS / 2); c.restore();
-  const labels = [[zoneName(z) + ' 방', MW * TS / 2, TS, shade(col, -.3), 20], ['🚪 광장으로', 9.5 * TS, (MH - 1.6) * TS, 'rgba(90,60,40,.8)', 12]];
-  return { kind: 'room', z, n, W: MW, H: MH, G, ZG, cv, slots, entry: [9, MH - 3], labels };
+  c.save(); c.globalAlpha = .12; c.font = '120px ' + FAM(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ZONES[z].icon, (bx0 + 6.5) * TS, MH * TS / 2); c.restore();
+  // 입구 앞 깔개
+  c.globalAlpha = .25; c.fillStyle = col; rr(c, (gb[0] - 1.5) * TS, (gb[1] - .9) * TS, 4 * TS, 2.2 * TS, 14, col); c.globalAlpha = 1;
+  const labels = [[zoneName(z) + ' 방', MW * TS / 2, signY, shade(col, -.3), 20], ['🚪 광장으로', doorLab[0] * TS, doorLab[1] * TS, 'rgba(90,60,40,.8)', 12]];
+  return { kind: 'room', z, n, side, W: MW, H: MH, G, ZG, cv, slots, entry, dir, guest: gb, labels };
 }
 const hubMap = () => MAPS.hub || (MAPS.hub = buildHub());
 function roomMap(z) { const m = MAPS['r' + z]; return m && m.n === zonePosts(z).length ? m : (MAPS['r' + z] = buildRoom(z)); }
@@ -707,8 +717,8 @@ function rebuildObjects() {
   const objs = [], dyn = new Set();
   if (!CUR) { S.objects = objs; S.dyn = dyn; return; }
   if (CUR.kind === 'room') { // 방 안: 방명록 + 활동 게시판
-    const [gx, gy] = CUR.slots[0]; objs.push({ kind: 'guest', id: CUR.z, tx: gx, ty: gy, tiles: [[gx, gy]], cx: gx * TS + 16, cy: gy * TS + 6 }); dyn.add(gx + ',' + gy);
-    zonePosts(CUR.z).forEach(([id], k) => { const sl = CUR.slots[k + 1]; if (!sl) return; const [tx, ty] = sl;
+    const [gx, gy] = CUR.guest; objs.push({ kind: 'guest', id: CUR.z, tx: gx, ty: gy, w: 3, tiles: [[gx - 1, gy], [gx, gy], [gx + 1, gy]], cx: gx * TS + 16, cy: gy * TS + 6 }); [-1, 0, 1].forEach(d => dyn.add((gx + d) + ',' + gy));
+    zonePosts(CUR.z).forEach(([id], k) => { const sl = CUR.slots[k]; if (!sl) return; const [tx, ty] = sl;
       objs.push({ kind: 'post', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 6 }); dyn.add(tx + ',' + ty); });
   } else {
     for (const [id, p] of sortedEntries(S.polls)) if (p && !p.draft && p.slot >= 0 && POLL_SLOTS[p.slot]) { const [tx, ty] = POLL_SLOTS[p.slot]; objs.push({ kind: 'poll', id, tx, ty, tiles: [[tx, ty]], cx: tx * TS + 16, cy: ty * TS + 10 }); dyn.add(tx + ',' + ty); }
@@ -743,13 +753,13 @@ function placeNear(tx, ty, spread = 2) {
 function enterRoom(z) {
   if (!ZONES[z]) return;
   S.room = z; useMap(roomMap(z));
-  const [ex, ey] = CUR.entry; me.x = ex * TS + 16; me.y = ey * TS + 20; me.dir = 3; S.path = null; S.pendingOpen = null;
+  const [ex, ey] = CUR.entry; me.x = ex * TS + 16; me.y = ey * TS + 20; me.dir = CUR.dir; S.path = null; S.pendingOpen = null;
   if (S.modal && !(S.modal.locked && S.modal.locked())) closeModal(true);
   lastSent = ''; refreshRoomUI(); saveSession(true);
 }
 function exitRoom(spot) {
   const z = S.room; S.room = -1; useMap(hubMap());
-  if (spot) placeNear(spot[0], spot[1]); else if (GATES[z]) { const [fx, fy] = GATES[z].front; me.x = fx * TS + 16; me.y = fy * TS + 20; me.dir = GATES[z].mats[0][1] < fy ? 0 : 3; }
+  if (spot) placeNear(spot[0], spot[1]); else if (GATES[z]) { const [fx, fy] = GATES[z].front; me.x = fx * TS + 16; me.y = fy * TS + 20; me.dir = { t: 0, b: 3, l: 2, r: 1 }[GATES[z].side] ?? 0; }
   S.path = null; S.pendingOpen = null; lastSent = ''; refreshRoomUI(); saveSession(true);
 }
 function goHub(spot) { if (S.room >= 0) exitRoom(spot); else placeNear(spot[0], spot[1]); }
@@ -931,13 +941,13 @@ function drawObjects(c, t) {
       c.fillStyle = '#fff'; c.fillRect(x - 1, y - 1, 15, 13); c.fillStyle = '#fff6b3'; c.fillRect(x + 18, y, 14, 11);
       c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + 1, y + 3, 10, 1.5); c.fillRect(x + 1, y + 7, 8, 1.5);
       if (safeImg(p.img)) { c.fillStyle = '#9ad0f5'; c.fillRect(x + 20, y + 2, 10, 7); }
-    } else if (o.kind === 'guest') { // 방명록: 책 받침대
+    } else if (o.kind === 'guest') { // 방명록: 큰 책 받침대 (3칸)
       const col = zoneColor(o.id);
-      if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
-      c.fillStyle = '#7a5536'; c.fillRect(x + 13, y + 6, 6, 24); rr(c, x + 4, y + 26, 24, 5, 2, '#6b4a2f');
-      rr(c, x - 6, y - 12, 44, 22, 5, '#8b5e3c'); c.shadowBlur = 0;
-      rr(c, x - 3, y - 9, 18, 16, 2, '#fffdf6'); rr(c, x + 17, y - 9, 18, 16, 2, '#fffdf6'); c.fillStyle = col; c.fillRect(x + 15, y - 10, 2, 18);
-      c.fillStyle = 'rgba(0,0,0,.2)'; [0, 4, 8].forEach(d => { c.fillRect(x, y - 5 + d, 12, 1.2); c.fillRect(x + 20, y - 5 + d, 12, 1.2); });
+      if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 20; }
+      c.fillStyle = '#7a5536'; c.fillRect(x + 12, y + 4, 8, 26); rr(c, x - 10, y + 26, 52, 6, 3, '#6b4a2f');
+      rr(c, x - 38, y - 22, 108, 34, 8, shade(col, -.35)); c.shadowBlur = 0;
+      rr(c, x - 34, y - 18, 48, 26, 3, '#fffdf6'); rr(c, x + 18, y - 18, 48, 26, 3, '#fffdf6'); c.fillStyle = col; c.fillRect(x + 14, y - 20, 4, 30);
+      c.fillStyle = 'rgba(0,0,0,.18)'; [0, 5, 10, 15].forEach(d => { c.fillRect(x - 28, y - 12 + d, 36, 1.4); c.fillRect(x + 24, y - 12 + d, 36, 1.4); });
     } else if (o.kind === 'poll') {
       const p = S.polls[o.id]; if (!p) continue; const closed = !!p.closed;
       if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
@@ -992,8 +1002,8 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
       ovEl('ovs tg', x + 16, y - 25, p.title || '게시물').title = p.title || '';
       const b = ovEl('ovs bd', x + 38, y - 3, '', `background:${zoneColor(p.zone | 0)}`); ovDyn.push([b, () => '💬' + Object.keys(S.comments[o.id] || {}).length]);
     } else if (o.kind === 'guest') { const col = zoneColor(o.id);
-      ovEl('ovs tg', x + 16, y - 24, '🏠 방명록 · 한눈에', `background:${shade(col, -.3)};max-width:150px`);
-      const b = ovEl('ovs bd', x + 38, y - 4, '', `background:${col}`); ovDyn.push([b, () => '💬' + zoneStats(o.id).comments]);
+      ovEl('ovs tg big', x + 16, y - 36, '🏠 방명록 · 한눈에 보기', `background:${shade(col, -.3)}`);
+      const b = ovEl('ovs bd', x + 70, y - 20, '', `background:${col};font-size:12px`); ovDyn.push([b, () => '💬' + zoneStats(o.id).comments]);
     } else if (o.kind === 'poll') { const p = S.polls[o.id]; if (!p) continue;
       ovEl('ovs tg', x + 16, y - 20, p.q || '투표', `background:${p.closed ? 'rgba(110,110,110,.85)' : 'rgba(47,163,154,.92)'}`).title = p.q || '';
       const b = ovEl('ovs bd', x + 32, y - 6, '', `background:${p.closed ? '#868e96' : '#ff7a59'}`); ovDyn.push([b, () => String(Object.keys(S.votes[o.id] || {}).length)]);
@@ -1123,7 +1133,7 @@ cv.addEventListener('pointerdown', e => {
   if (!S.joined || S.modal) return;
   if (typing()) document.activeElement.blur();
   const wx = e.clientX / ZOOM + cam.x, wy = e.clientY / ZOOM + cam.y;
-  const hit = S.objects.find(o => o.kind === 'notice' ? (wx > NX * TS - 6 && wx < (NX + 3) * TS + 6 && wy > NY * TS - 22 && wy < (NY + 1) * TS + 2) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
+  const hit = S.objects.find(o => o.kind === 'notice' ? (wx > NX * TS - 6 && wx < (NX + 3) * TS + 6 && wy > NY * TS - 22 && wy < (NY + 1) * TS + 2) : o.w ? (wx > (o.tx - 1) * TS - 6 && wx < (o.tx + 2) * TS + 6 && wy > o.ty * TS - 44 && wy < o.ty * TS + 32) : (wx > o.tx * TS - 8 && wx < o.tx * TS + 40 && wy > o.ty * TS - 34 && wy < o.ty * TS + 32));
   if (hit) { if (S.view === 'all') openObj(hit); else goToObj(hit); return; }
   const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
   const inMap = tx >= 0 && ty >= 0 && tx < MW && ty < MH;
