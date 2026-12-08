@@ -363,7 +363,9 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 #presShow .ps-body{flex:1;overflow:auto;padding:2.2vh 5vw;display:flex;flex-direction:column;align-items:center;gap:2vh}
 #presShow h1{font-size:clamp(24px,4.2vw,56px);margin:0;text-align:center;line-height:1.2}
 #presShow .ps-who{font-size:clamp(14px,1.6vw,22px);opacity:.75}
+#presShow .ps-imgs{display:flex;gap:1.5vw;justify-content:center;flex-wrap:wrap;width:100%}
 #presShow img{max-width:100%;max-height:58vh;border-radius:14px;background:#fff;object-fit:contain}
+#presShow .ps-imgs.multi img{max-width:46%;max-height:44vh}
 #presShow .ps-tx{font-size:clamp(17px,2.2vw,32px);line-height:1.55;white-space:pre-wrap;max-width:1100px;width:100%}
 #presShow .ps-tx .lnk{font-size:inherit;color:#8cc8ff}
 #presShow .ps-nav{display:flex;justify-content:center;align-items:center;gap:14px;padding:12px;background:rgba(0,0,0,.25)}
@@ -1568,8 +1570,9 @@ const presList = z => Object.entries(S.pres?.[z] || {}).filter(([, p]) => p && t
 const presImgSubs = {};
 function needPresImg(z) { if (presImgSubs[z]) return; presImgSubs[z] = S.db.on('presImg/' + z, v => { S.presImg[z] = v || {}; if (S.modal?.kind === 'pres') S.modal.refresh(); if (PS.on) PS.render(); }); }
 const presImgOf = (z, id) => safeImg(S.presImg[z]?.[id]);
+const presImgsOf = (z, id, p) => Array.from({ length: Math.max(1, (p?.img | 0)) }, (_, k) => presImgOf(z, k ? id + '~' + k : id)).filter(Boolean); // 사진 여러 장: id, id~1, id~2 …
 function presLinkCard(u) { return el('button', { class: 'link-card', type: 'button', onclick: () => openLink(u) }, el('span', { style: 'font-size:22px', text: '🔗' }), el('span', {}, el('div', { class: 'lc-t', text: '링크 열어 보기' }), el('div', { class: 'lc-u', text: shortUrl(u) }))); }
-function delPres(z, id) { S.db.remove(`pres/${z}/${id}`); S.db.remove(`presImg/${z}/${id}`); }
+function delPres(z, id) { const n = S.pres?.[z]?.[id]?.img | 0; S.db.remove(`pres/${z}/${id}`); for (let k = 0; k < Math.max(1, n); k++) S.db.remove(`presImg/${z}/${k ? id + '~' + k : id}`); }
 function openPres(z) {
   needPresImg(z);
   showModal('pres', z, (m, st) => {
@@ -1602,16 +1605,16 @@ function openPres(z) {
     m.replaceChildren(h, body);
     let sig = null;
     st.refresh = () => {
-      const L = presList(z), s2 = L.map(([id, p]) => id + (p.title || '') + (p.body || '').length + (p.link || '') + (presImgOf(z, id) ? 'i' : '')).join('|');
+      const L = presList(z), s2 = L.map(([id, p]) => id + (p.title || '') + (p.body || '').length + (p.link || '') + presImgsOf(z, id, p).length).join('|');
       if (s2 === sig) return; sig = s2;
       list.replaceChildren(...(L.length ? L.map(([id, p], k) => {
-        const im = presImgOf(z, id), mine = p.u === uid;
+        const ims = presImgsOf(z, id, p), mine = p.u === uid;
         return el('div', { class: 'pr-card', style: `border-left:6px solid ${col}` },
           el('h3', { text: `${k + 1}. ${p.title || '발표 자료'}` }),
           el('div', { class: 'pr-meta' }, el('span', { text: `${p.n || '?'} · ${hhmm(p.t)}` }),
             el('button', { class: 'btn sm', text: '▶ 이것부터 크게', onclick: () => { closeModal(); presShow(z, k); } }),
             (mine || S.isAdmin) ? el('button', { class: 'btn sm danger', text: '삭제', onclick: () => { if (confirm('이 발표 자료를 지울까요?')) delPres(z, id); } }) : null),
-          ...[im ? el('img', { class: 'post-img', src: im, alt: '' }) : (p.img ? el('div', { class: 'empty', text: '사진 불러오는 중…' }) : null),
+          ...[...ims.map(im => el('img', { class: 'post-img', src: im, alt: '' })), !ims.length && p.img ? el('div', { class: 'empty', text: '사진 불러오는 중…' }) : null,
             p.body ? el('p', { class: 'post-body' }, ...linkify(p.body)) : null,
             /^https:\/\//.test(p.link || '') ? presLinkCard(p.link) : null].filter(Boolean));
       }) : [el('div', { class: 'empty', text: '아직 발표 자료가 없어요. 아래에서 첫 자료를 올려 주세요 🙌' })]));
@@ -1627,11 +1630,11 @@ function presShow(z, i) {
   box.classList.remove('hidden'); for (const k in K) K[k] = false; S.path = null;
   PS.render = () => {
     if (!PS.on) return; const L = presList(PS.z); if (!L.length) { presClose(); return; }
-    PS.i = clamp(PS.i, 0, L.length - 1); const [id, p] = L[PS.i], im = presImgOf(PS.z, id);
+    PS.i = clamp(PS.i, 0, L.length - 1); const [id, p] = L[PS.i], ims = presImgsOf(PS.z, id, p);
     box.replaceChildren(
       el('div', { class: 'ps-top', style: `border-bottom:4px solid ${zoneColor(PS.z)}` }, el('span', { text: `📽️ ${zoneName(PS.z)} 발표 판` }), el('span', { class: 'sp' }), el('span', { text: `${PS.i + 1} / ${L.length}` }), el('button', { text: '✕ 닫기', onclick: presClose })),
       el('div', { class: 'ps-body' }, ...[el('h1', { text: p.title || '발표 자료' }), el('div', { class: 'ps-who', text: p.n || '' }),
-        im ? el('img', { src: im, alt: '' }) : null,
+        ims.length ? el('div', { class: 'ps-imgs' + (ims.length > 1 ? ' multi' : '') }, ...ims.map(im => el('img', { src: im, alt: '' }))) : null,
         p.body ? el('div', { class: 'ps-tx' }, ...linkify(p.body)) : null,
         /^https:\/\//.test(p.link || '') ? el('button', { class: 'ps-link', style: 'font:inherit;font-weight:800;font-size:clamp(16px,1.8vw,24px);border:0;border-radius:14px;padding:12px 22px;cursor:pointer', text: '🔗 링크 열기 · ' + shortUrl(p.link), onclick: () => openLink(p.link) }) : null].filter(Boolean)),
       el('div', { class: 'ps-nav' }, el('button', { text: '◀ 이전', disabled: PS.i === 0, onclick: () => { PS.i--; PS.render(); } }), el('button', { text: '다음 ▶', disabled: PS.i >= L.length - 1, onclick: () => { PS.i++; PS.render(); } })));
