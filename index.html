@@ -241,6 +241,20 @@ body.board-mode .z-cms .cm .tx{font-size:19px}
 body.board-mode .cm-tag{font-size:14px}
 body.board-mode .z-tabs .tab{font-size:17px}
 
+/* 지도 위 글자 레이어 */
+#ov{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+#ovw{position:absolute;left:0;top:0;transform-origin:0 0}
+.ov{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:800;line-height:1.15;pointer-events:none;letter-spacing:-.2px}
+.ov.lb{color:#fff;border-radius:999px;padding:4px 10px}
+.ov.tg{background:rgba(40,30,25,.84);color:#fff;font-size:10.5px;padding:3px 7px;border-radius:999px;max-width:118px;overflow:hidden;text-overflow:ellipsis}
+.ov.bd{color:#fff;font-size:10px;padding:2px 6px;border-radius:999px;min-width:18px;text-align:center}
+.ov.gb{background:rgba(255,255,255,.82);color:#3b2f2a;font-size:11px;padding:3px 7px;border-radius:999px}
+.ov.gb.on{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.18)}
+.ov.nm{font-size:11px;font-weight:700;color:#fff;background:rgba(40,30,25,.62);padding:2px 7px;border-radius:999px;transform:translate(-50%,0)}
+.ov.nm.me{background:rgba(255,122,89,.94)}.ov.nm.ad:not(.me){color:#ffd43b}
+.ov.bb{background:#fff;color:#3b2f2a;font-size:12px;font-weight:600;line-height:1.35;padding:5px 9px;border-radius:10px;white-space:normal;width:max-content;max-width:150px;transform:translate(-50%,-100%);box-shadow:0 2px 8px rgba(0,0,0,.18);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.ov.nt{color:#e9f5ec;font-size:11px;font-weight:700;width:92px;white-space:normal;text-align:center;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
 /* 즉석 투표 */
 #liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
 body.live-on #banner{top:114px}
@@ -303,6 +317,7 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="ov"><div id="ovw"></div></div>
 
 <div id="hud" class="hidden">
   <div class="title-pill"><span id="evTitle"></span><span class="online" id="online">0명</span><span class="demo-tag hidden" id="demoTag">데모</span></div>
@@ -568,12 +583,13 @@ function circ(c, x, y, r, fill) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
 const FAM = () => getComputedStyle(document.body).fontFamily;
 function newGrid(W, H) { MW = W; MH = H; G = new Uint8Array(W * H); ZG = new Int8Array(W * H).fill(-1); }
 function useMap(m) { CUR = m; MW = m.W; MH = m.H; G = m.G; ZG = m.ZG; mapCv = m.cv; WW = MW * TS; WH = MH * TS; rebuildObjects(); resize(); }
+const MAP_PX = 2;
 function signLabel(c, t, x, y, bg, size = 15) {
-  c.font = `800 ${size}px ` + FAM(); c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `800 ${size}px ` + (typeof FONT === 'string' ? FONT : FAM()); c.textAlign = 'center'; c.textBaseline = 'middle';
   const w = c.measureText(t).width + 20, h = size + 10; rr(c, x - w / 2, y - h / 2, w, h, h / 2, bg); c.fillStyle = '#fff'; c.fillText(t, x, y + 1);
 }
 function paintTiles() { // 지금 G 내용을 그림으로
-  const cv = document.createElement('canvas'); cv.width = MW * TS; cv.height = MH * TS; const c = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = MW * TS * MAP_PX; cv.height = MH * TS * MAP_PX; const c = cv.getContext('2d'); c.scale(MAP_PX, MAP_PX); // 2배 해상도로 그려서 선명하게
   const grass = ['#9fd49a', '#a5d99f', '#99ce94'];
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const t = G[y * MW + x], px = x * TS, py = y * TS, h = hash(x, y);
@@ -629,15 +645,14 @@ function buildHub() {
   GATES.forEach(g => { if (!g) return; g.mats.forEach(([x, y]) => { G[y * MW + x] = 10; ZG[y * MW + x] = g.z; }); g.frame.forEach(([x, y]) => { G[y * MW + x] = 9; }); });
   const cv = paintTiles(), c = cv.getContext('2d');
   circ(c, 10.5 * TS, 13.5 * TS + 4, 14, '#d8d1c3'); circ(c, 10.5 * TS, 13.5 * TS + 4, 9, '#8fd6f0'); circ(c, 10.5 * TS, 13.5 * TS, 4, '#ffffff');
+  const labels = [];
   GATES.forEach(g => { if (!g) return; // 문: 기둥 + 이름 간판
     const xs = g.frame.map(f => f[0]), ys = g.frame.map(f => f[1]); const x0 = Math.min(...xs) * TS, y0 = Math.min(...ys) * TS, x1 = (Math.max(...xs) + 1) * TS, y1 = (Math.max(...ys) + 1) * TS;
     const col = zoneColor(g.z); rr(c, x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4, 6, shade(col, -.25)); rr(c, x0 + 5, y0 + 5, x1 - x0 - 10, y1 - y0 - 10, 4, col);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; const horiz = x1 - x0 > y1 - y0;
-    signLabel(c, zoneName(g.z), cx + (horiz ? 0 : (g.frame[0][0] < g.mats[0][0] ? 48 : -48)), horiz ? cy : y0 - 14, shade(col, -.35), 13); });
-  signLabel(c, '🎤 무대', 14 * TS, 5.5 * TS, 'rgba(196,90,60,.9)', 13);
-  signLabel(c, '🗳️ 투표소', 27.5 * TS, 9.5 * TS, 'rgba(47,163,154,.9)', 14);
-  signLabel(c, '⛲ 광장', 10.5 * TS, 16 * TS, 'rgba(120,95,60,.75)', 13);
-  return { kind: 'hub', W: MW, H: MH, G, ZG, cv };
+    labels.push([zoneName(g.z), cx + (horiz ? 0 : (g.frame[0][0] < g.mats[0][0] ? 48 : -48)), horiz ? cy : y0 - 14, shade(col, -.35), 13]); });
+  labels.push(['🎤 무대', 14 * TS, 5.5 * TS, 'rgba(196,90,60,.9)', 13], ['🗳️ 투표소', 27.5 * TS, 9.5 * TS, 'rgba(47,163,154,.9)', 14], ['⛲ 광장', 10.5 * TS, 16 * TS, 'rgba(120,95,60,.75)', 13]);
+  return { kind: 'hub', W: MW, H: MH, G, ZG, cv, labels };
 }
 
 // ---------- 방 안 ----------
@@ -651,9 +666,8 @@ function buildRoom(z) {
   const cv = paintTiles(), c = cv.getContext('2d'), col = zoneColor(z);
   c.globalAlpha = .35; c.fillStyle = col; c.fillRect(0, 0, MW * TS, 2 * TS); c.globalAlpha = .08; c.fillRect(TS, 2 * TS, (MW - 2) * TS, (MH - 3) * TS); c.globalAlpha = 1;
   c.save(); c.globalAlpha = .12; c.font = '120px ' + FAM(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ZONES[z].icon, MW * TS / 2, MH * TS / 2); c.restore();
-  signLabel(c, zoneName(z) + ' 방', MW * TS / 2, TS, shade(col, -.3), 20);
-  signLabel(c, '🚪 광장으로', 9.5 * TS, (MH - 1.6) * TS, 'rgba(90,60,40,.8)', 12);
-  return { kind: 'room', z, n, W: MW, H: MH, G, ZG, cv, slots, entry: [9, MH - 3] };
+  const labels = [[zoneName(z) + ' 방', MW * TS / 2, TS, shade(col, -.3), 20], ['🚪 광장으로', 9.5 * TS, (MH - 1.6) * TS, 'rgba(90,60,40,.8)', 12]];
+  return { kind: 'room', z, n, W: MW, H: MH, G, ZG, cv, slots, entry: [9, MH - 3], labels };
 }
 const hubMap = () => MAPS.hub || (MAPS.hub = buildHub());
 function roomMap(z) { const m = MAPS['r' + z]; return m && m.n === zonePosts(z).length ? m : (MAPS['r' + z] = buildRoom(z)); }
@@ -687,6 +701,7 @@ function rebuildObjects() {
     NOTICE_TILES.forEach(([x, y]) => dyn.add(x + ',' + y));
   }
   S.objects = objs; S.dyn = dyn;
+  if (typeof buildOverlay === 'function' && document.getElementById('ovw')) try { buildOverlay(); } catch (e) {}
 }
 const walkable = (tx, ty) => !SOLID_T.has(tileAt(tx, ty)) && !S.dyn.has(tx + ',' + ty);
 function blocked(x, y) {
@@ -737,7 +752,7 @@ const cv = $('game'), ctx = cv.getContext('2d');
 let DPR = 1, ZOOM = 1, VW = 0, VH = 0;
 const cam = { x: 0, y: 0 };
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
   ZOOM = S.view === 'all' ? Math.min(innerWidth / WW, (innerHeight - 10) / WH)  // 전체 보기: 지도 전체가 한 화면에
     : S.board ? clamp(innerWidth / 1400, 1, 1.6)                                   // 칠판 모드: 크게
     : innerWidth < 640 ? 0.78 : 1;
@@ -901,8 +916,6 @@ function drawObjects(c, t) {
       c.fillStyle = '#fff'; c.fillRect(x - 1, y - 1, 15, 13); c.fillStyle = '#fff6b3'; c.fillRect(x + 18, y, 14, 11);
       c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + 1, y + 3, 10, 1.5); c.fillRect(x + 1, y + 7, 8, 1.5);
       if (safeImg(p.img)) { c.fillStyle = '#9ad0f5'; c.fillRect(x + 20, y + 2, 10, 7); }
-      tag(c, x + 16, y - 25, p.title || '게시물', 'rgba(40,30,25,.82)', 9);
-      const n = Object.keys(S.comments[o.id] || {}).length; badge(c, x + 38, y - 3, '💬' + n, col);
     } else if (o.kind === 'guest') { // 방명록: 책 받침대
       const col = zoneColor(o.id);
       if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
@@ -910,8 +923,6 @@ function drawObjects(c, t) {
       rr(c, x - 6, y - 12, 44, 22, 5, '#8b5e3c'); c.shadowBlur = 0;
       rr(c, x - 3, y - 9, 18, 16, 2, '#fffdf6'); rr(c, x + 17, y - 9, 18, 16, 2, '#fffdf6'); c.fillStyle = col; c.fillRect(x + 15, y - 10, 2, 18);
       c.fillStyle = 'rgba(0,0,0,.2)'; [0, 4, 8].forEach(d => { c.fillRect(x, y - 5 + d, 12, 1.2); c.fillRect(x + 20, y - 5 + d, 12, 1.2); });
-      tag(c, x + 16, y - 24, '🏠 방명록·한눈에', shade(col, -.3), 12);
-      badge(c, x + 38, y - 4, '💬' + zoneStats(o.id).comments, col);
     } else if (o.kind === 'poll') {
       const p = S.polls[o.id]; if (!p) continue; const closed = !!p.closed;
       if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
@@ -919,19 +930,63 @@ function drawObjects(c, t) {
       rr(c, x + 5, y - 8, 22, 20, 4, closed ? '#adb5bd' : '#4dabf7'); c.shadowBlur = 0;
       c.fillStyle = '#1c3d5a'; c.fillRect(x + 10, y - 4, 12, 2.5);
       c.fillStyle = '#fff'; c.font = '800 9px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(closed ? '마감' : 'VOTE', x + 16, y + 5);
-      tag(c, x + 16, y - 20, p.q || '투표', closed ? 'rgba(110,110,110,.85)' : 'rgba(47,163,154,.92)');
-      badge(c, x + 32, y - 6, String(Object.keys(S.votes[o.id] || {}).length), closed ? '#868e96' : '#ff7a59');
     } else if (o.kind === 'notice') {
       if (near) { c.shadowColor = '#ffd43b'; c.shadowBlur = 16; }
       rr(c, NX * TS - 6, NY * TS - 22, 3 * TS + 12, 46, 6, '#5c4033'); c.shadowBlur = 0;
       rr(c, NX * TS - 2, NY * TS - 18, 3 * TS + 4, 38, 3, '#2f6f4f');
       c.fillStyle = '#7a5536'; c.fillRect(NX * TS + 8, NY * TS + 24, 4, 8); c.fillRect((NX + 3) * TS - 12, NY * TS + 24, 4, 8);
       c.font = '700 11px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#e9f5ec';
-      const m = S.notice && S.notice.m ? S.notice.m.replace(/\s+/g, ' ') : '📢 공지 게시판';
-      const lines = wrapText(c, m, 88, 2); lines.forEach((l, i) => c.fillText(l, (NX + 1) * TS + 16, NY * TS + (lines.length === 1 ? 1 : -6 + i * 14)));
+      // 공지 글자는 글자 레이어에서
     }
   }
 }
+// ---------- 글자 레이어: 지도 위 글자는 모두 HTML 텍스트(선명하게) ----------
+const OVW = $('ovw'); let ovDyn = [], ovT = 0; const OVP = new Map();
+function ovEl(cls, x, y, text, css) { const e = document.createElement('div'); e.className = 'ov ' + cls; e.textContent = text; e.style.left = x + 'px'; e.style.top = y + 'px'; if (css) e.style.cssText += css; OVW.append(e); return e; }
+function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들어요
+  OVW.querySelectorAll('.ovs').forEach(e => e.remove()); ovDyn = []; ovT = 0;
+  if (!CUR) return;
+  for (const [t, x, y, bg, size] of CUR.labels || []) ovEl('ovs lb', x, y, t, `background:${bg};font-size:${size}px`);
+  for (const o of S.objects) {
+    const x = o.tx * TS, y = o.ty * TS;
+    if (o.kind === 'post') { const p = S.posts[o.id]; if (!p) continue;
+      ovEl('ovs tg', x + 16, y - 25, p.title || '게시물').title = p.title || '';
+      const b = ovEl('ovs bd', x + 38, y - 3, '', `background:${zoneColor(p.zone | 0)}`); ovDyn.push([b, () => '💬' + Object.keys(S.comments[o.id] || {}).length]);
+    } else if (o.kind === 'guest') { const col = zoneColor(o.id);
+      ovEl('ovs tg', x + 16, y - 24, '🏠 방명록 · 한눈에', `background:${shade(col, -.3)};max-width:150px`);
+      const b = ovEl('ovs bd', x + 38, y - 4, '', `background:${col}`); ovDyn.push([b, () => '💬' + zoneStats(o.id).comments]);
+    } else if (o.kind === 'poll') { const p = S.polls[o.id]; if (!p) continue;
+      ovEl('ovs tg', x + 16, y - 20, p.q || '투표', `background:${p.closed ? 'rgba(110,110,110,.85)' : 'rgba(47,163,154,.92)'}`).title = p.q || '';
+      const b = ovEl('ovs bd', x + 32, y - 6, '', `background:${p.closed ? '#868e96' : '#ff7a59'}`); ovDyn.push([b, () => String(Object.keys(S.votes[o.id] || {}).length)]);
+    } else if (o.kind === 'notice') {
+      const n = ovEl('ovs nt', (NX + 1) * TS + 16, NY * TS + 1, ''); ovDyn.push([n, () => S.notice && S.notice.m ? S.notice.m.replace(/\s+/g, ' ') : '📢 공지 게시판']);
+    }
+  }
+  if (CUR.kind === 'hub') GATES.forEach(g => { if (!g) return; // 문 옆: 활동 · 댓글 · 방 안 사람 수
+    const mx = g.mats.reduce((a, m) => a + m[0], 0) / g.mats.length * TS + 16, my = g.mats.reduce((a, m) => a + m[1], 0) / g.mats.length * TS + 16;
+    const [fx, fy] = g.front, vert = g.mats[0][0] === g.mats[1][0];
+    const b = ovEl('ovs gb', vert ? fx * TS + 16 + (fx > g.mats[0][0] ? 22 : -22) : mx, vert ? my : fy * TS + 16, '');
+    ovDyn.push([b, () => { const st = zoneStats(g.z); let k = 0; for (const [id, o] of Object.entries(S.others)) if (S.players[id] && o.room === g.z) k++; b.classList.toggle('on', k > 0); return `📋${st.posts} 💬${st.comments}` + (k ? ` 👥${k}` : ''); }]);
+  });
+}
+function updateOverlay(list, visible) {
+  OVW.style.transform = `scale(${ZOOM}) translate(${-cam.x}px, ${-cam.y}px)`;
+  const now = performance.now();
+  if (now - ovT > 300) { ovT = now; for (const [e, f] of ovDyn) { const v = f(); if (e.textContent !== v) e.textContent = v; } }
+  const seen = new Set(), tnow = Date.now();
+  for (const a of list) {
+    if (!visible(a)) continue; seen.add(a.id);
+    let o = OVP.get(a.id); if (!o) { o = { nm: ovEl('nm', 0, 0, ''), bb: ovEl('bb', 0, 0, '') }; OVP.set(a.id, o); }
+    const name = (a.info.a ? '👑 ' : '') + String(a.info.n || '?'); if (o.nm.textContent !== name) o.nm.textContent = name;
+    o.nm.className = 'ov nm' + (a.me ? ' me' : '') + (a.info.a ? ' ad' : '');
+    o.nm.style.left = a.x + 'px'; o.nm.style.top = (a.y + 4) + 'px';
+    const b = S.bubbles[a.id], show = b && b.until > tnow;
+    o.bb.style.display = show ? '' : 'none';
+    if (show) { if (o.bb.textContent !== b.m) o.bb.textContent = b.m; o.bb.style.left = a.x + 'px'; o.bb.style.top = (a.y - 50) + 'px'; }
+  }
+  for (const [id, o] of OVP) if (!seen.has(id)) { o.nm.remove(); o.bb.remove(); OVP.delete(id); }
+}
+buildOverlay(); // 처음 광장 글자
 function render(time) {
   const t = time;
   const tx = S.joined ? me.x : SPOTS.plaza[0] * TS + 16, ty = S.joined ? me.y - 16 : SPOTS.plaza[1] * TS - 60;
@@ -939,18 +994,16 @@ function render(time) {
   cam.y = WH > VH ? clamp(ty - VH / 2, 0, WH - VH) : (WH - VH) / 2;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#7fbf7a'; ctx.fillRect(0, 0, cv.width, cv.height);
   const s = DPR * ZOOM; ctx.setTransform(s, 0, 0, s, -cam.x * s, -cam.y * s);
-  ctx.drawImage(mapCv, 0, 0);
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(mapCv, 0, 0, WW, WH);
   drawObjects(ctx, t);
   const list = [];
   for (const [id, o] of Object.entries(S.others)) { if (!S.players[id] || id === uid || (o.room ?? -1) !== S.room) continue; list.push({ id, x: o.x, y: o.y, dir: o.dir, moving: o.moving, info: S.players[id] }); }
   if (S.joined) list.push({ id: uid, x: me.x, y: me.y, dir: me.dir, moving: me.moving, info: { n: me.name, ...me.look, a: S.isAdmin ? 1 : 0 }, me: true });
   list.sort((a, b) => a.y - b.y);
-  drawRoomBadges(ctx);
   const pad = 60;
   for (const a of list) { if (a.x < cam.x - pad || a.x > cam.x + VW + pad || a.y < cam.y - pad || a.y > cam.y + VH + pad) continue;
-    drawAvatar(ctx, a.x, a.y, a.info, a.dir, t + (a.id.charCodeAt(1) || 0), a.moving, !!a.info.a); drawName(ctx, a.x, a.y, String(a.info.n || '?'), !!a.info.a, !!a.me); }
-  const now = Date.now();
-  for (const a of list) { const b = S.bubbles[a.id]; if (b && b.until > now) drawBubble(ctx, a.x, a.y - 46, b.m); }
+    drawAvatar(ctx, a.x, a.y, a.info, a.dir, t + (a.id.charCodeAt(1) || 0), a.moving, !!a.info.a); }
+  updateOverlay(list, a => !(a.x < cam.x - pad || a.x > cam.x + VW + pad || a.y < cam.y - pad || a.y > cam.y + VH + pad));
 }
 
 // ================================================================
