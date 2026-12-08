@@ -183,6 +183,18 @@ label.chk{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:p
 .help-list{line-height:1.9;font-size:15px;padding-left:18px;margin:0}
 kbd.k{background:#f3e8dc;border-radius:6px;padding:1px 7px;font-family:inherit;font-weight:700;font-size:13px}
 
+/* 즉석 투표 */
+#liveBar{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:12;background:var(--accent);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:drop .3s ease}
+body.live-on #banner{top:114px}
+#modal.live-pop{border:3px solid var(--accent)}
+.live-kicker{display:inline-block;background:#fff0ea;color:var(--accent);font-weight:800;font-size:13px;border-radius:999px;padding:4px 11px;margin-bottom:8px}
+.live-q{font-size:21px;font-weight:800;margin:0 0 14px;word-break:break-word;letter-spacing:-.3px}
+.m-body.live .opt{padding:14px 16px;font-size:16px}
+.opt.win{border-color:#f2c230;background:#fffbe6}.opt.win .mark{border:0;font-size:16px;background:transparent}
+.prog{height:12px;background:#f1e6da;border-radius:999px;overflow:hidden;margin-top:6px}.prog>div{height:100%;background:linear-gradient(90deg,#ffb38a,#ff7a59);transition:width .4s}
+.names{display:flex;flex-wrap:wrap;gap:5px}.names span{background:#f5ece2;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
+.live-done{text-align:center;font-size:22px;font-weight:800;margin:10px 0 6px}
+
 /* 링크 · 미리보기 팝업 */
 .lnk{color:#1971c2;text-decoration:underline;text-underline-offset:2px;cursor:pointer;word-break:break-all;background:none;border:0;padding:0;font:inherit;text-align:left}
 .link-card{display:flex;align-items:center;gap:10px;border:1.5px solid #cfe3f7;background:#f1f8ff;border-radius:14px;padding:12px 14px;margin:0 0 14px;cursor:pointer;width:100%;text-align:left}
@@ -243,6 +255,7 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
   </div>
 </div>
 
+<div id="liveBar" class="hidden"></div>
 <div id="banner" class="hidden"><span>📢</span><span class="t" id="bannerT"></span><button class="x" id="bannerX">닫기</button></div>
 
 <div id="chat" class="hidden">
@@ -878,7 +891,7 @@ addEventListener('blur', () => { for (const k in K) K[k] = false; });
 // ================================================================
 function subscribe() {
   const db = S.db;
-  db.on('players', v => { S.players = v || {}; for (const id in S.others) if (!S.players[id]) delete S.others[id]; refreshOnline(); if (S.sideOpen && S.sideTab === 'users') renderSide(); });
+  db.on('players', v => { S.players = v || {}; for (const id in S.others) if (!S.players[id]) delete S.others[id]; refreshOnline(); if (S.sideOpen && S.sideTab === 'users') renderSide(); onLiveChange(); });
   db.on('pos', v => {
     S.pos = v || {};
     for (const [id, str] of Object.entries(S.pos)) { if (id === uid || typeof str !== 'string') continue;
@@ -887,15 +900,16 @@ function subscribe() {
     for (const id in S.others) if (!S.pos[id]) delete S.others[id];
   });
   db.on('posts', v => { S.posts = v || {}; rebuildObjects(); refreshSideAndModal('post'); });
-  db.on('polls', v => { S.polls = v || {}; rebuildObjects(); refreshSideAndModal('poll'); });
-  db.on('votes', v => { S.votes = v || {}; refreshSideAndModal('poll'); });
+  db.on('polls', v => { S.polls = v || {}; rebuildObjects(); refreshSideAndModal('poll'); onLiveChange(); });
+  db.on('votes', v => { S.votes = v || {}; refreshSideAndModal('poll'); onLiveChange(); });
+  db.on('live', v => { S.live = v; onLiveChange(); });
   db.on('comments', v => { S.comments = v || {}; refreshSideAndModal('post'); });
   db.on('likes', v => { S.likes = v || {}; if (S.modal?.kind === 'post') S.modal.refresh(); });
   db.on('chat', v => onChat(v || {}), { limit: 80 });
   db.on('notice', v => { S.notice = v; renderBanner(); if (S.modal?.kind === 'notice') S.modal.refresh(); });
   db.on('summon', v => {
     const t = v && v.t; if (S.summonSeen === undefined) { S.summonSeen = t || 0; return; }
-    if (t && t !== S.summonSeen) { S.summonSeen = t; if (S.joined) { closeModal(); placeNear(SPOTS.stage[0], SPOTS.stage[1], 3); me.dir = 3; toast('📣 관리자가 모두를 무대 앞으로 불렀어요!'); } }
+    if (t && t !== S.summonSeen) { S.summonSeen = t; if (S.joined) { if (S.modal?.kind !== 'live') closeModal(true); placeNear(SPOTS.stage[0], SPOTS.stage[1], 3); me.dir = 3; toast('📣 관리자가 모두를 무대 앞으로 불렀어요!'); } }
   });
 }
 function refreshSideAndModal(kind) { if (S.sideOpen) renderSide(); if (S.modal && (S.modal.kind === kind || S.modal.kind === 'admin')) S.modal.refresh(); if (S.near) updateHint(); }
@@ -981,11 +995,12 @@ function renderSide() {
 //  모달 (게시물 · 투표 · 공지 · 관리자 · 도움말)
 // ================================================================
 function showModal(kind, id, build) {
+  $('modal').classList.remove('live-pop');
   const m = $('modal'); S.modal = { kind, id, refresh: () => {} };
   $('modalWrap').classList.remove('hidden'); for (const k in K) K[k] = false; S.path = null;
   build(m, S.modal); updateHint();
 }
-function closeModal() { if (!S.modal) return; S.modal = null; $('modalWrap').classList.add('hidden'); $('modal').replaceChildren(); updateHint(); }
+function closeModal(force) { if (!S.modal) return; if (force !== true && S.modal.locked && S.modal.locked()) { toast('먼저 투표해 주세요 🙂'); return; } $('modal').classList.remove('live-pop'); S.modal = null; $('modalWrap').classList.add('hidden'); $('modal').replaceChildren(); updateHint(); if (S.joined) refreshLiveBar(); }
 $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) closeModal(); });
 const head = (title, extra) => el('div', { class: 'm-head' }, el('h2', { text: title }), extra || null, el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: closeModal }));
 function openObj(o) { if (o.kind === 'post') openPost(o.id); else if (o.kind === 'poll') openPoll(o.id); else openNotice(); }
@@ -1153,6 +1168,112 @@ $('bHelp').addEventListener('click', () => showModal('help', 'help', m => m.repl
     el('li', {}, '오른쪽 위 ', el('b', { text: '📋 목록' }), '에서 게시물·투표를 바로 열 수 있어요.'),
     el('li', {}, '댓글의 🤍 를 눌러 공감을 표시하고, ', el('b', { text: '익명으로 쓰기' }), '도 할 수 있어요.')))))) ;
 
+// ---------- 즉석 투표 (모두의 화면에 바로 뜨는 투표) ----------
+let liveCloseT = null;
+function tally(qid) {
+  const p = S.polls[qid] || {}; const opts = Array.isArray(p.opts) ? p.opts : Object.values(p.opts || {});
+  const counts = opts.map(() => 0); const vs = Object.values(S.votes[qid] || {});
+  vs.forEach(v => String(v).split(',').forEach(i => { if (counts[+i] !== undefined) counts[+i]++; }));
+  return { opts, counts, total: vs.length };
+}
+const liveTargets = () => Object.entries(S.players).filter(([, p]) => p && !p.a).map(([id]) => id); // 관리자 빼고 지금 접속한 모두
+function liveState() {
+  const L = S.live; if (!L || !L.qid) return null; const p = S.polls[L.qid]; if (!p) return null;
+  const votes = S.votes[L.qid] || {}; const targets = liveTargets();
+  return { qid: L.qid, p, votes, targets, done: targets.filter(id => votes[id] != null).length, total: targets.length, mine: votes[uid] != null, closed: !!p.closed };
+}
+function refreshLiveBar() {
+  const s = liveState(), bar = $('liveBar');
+  const show = S.joined && s && !s.closed && S.modal?.kind !== 'live';
+  bar.classList.toggle('hidden', !show); document.body.classList.toggle('live-on', !!show);
+  if (show) bar.textContent = `📣 즉석 투표 진행 중 · ${s.done}/${s.total}명 · ${S.isAdmin ? '눌러서 보기' : s.mine ? '투표 완료 ✅' : '눌러서 투표하기'}`;
+}
+$('liveBar').addEventListener('click', () => openLive());
+function onLiveChange() {
+  if (!S.joined) return;
+  const s = liveState();
+  if (!s) { if (S.modal?.kind === 'live') closeModal(true); refreshLiveBar(); return; }
+  if (s.closed) {
+    if (S.liveSeen !== s.qid) { S.liveSeen = s.qid; openLiveResult(s.qid); }
+    else if (S.modal?.kind === 'live') closeModal(true);
+    refreshLiveBar(); return;
+  }
+  if (S.isAdmin && S.liveAdminShown !== s.qid) { S.liveAdminShown = s.qid; openLive(); }
+  else if (!s.mine && !S.isAdmin && S.modal?.kind !== 'live') openLive(); // 아직 안 했으면 바로 띄우기
+  else if (S.modal?.kind === 'live') S.modal.refresh();
+  if (S.modal?.kind === 'liveResult') S.modal.refresh();
+  refreshLiveBar();
+  // 모두 투표하면 1.5초 뒤 자동으로 끝내기 (누구의 화면에서든 같은 값을 써서 안전해요)
+  if (s.total > 0 && s.done >= s.total) {
+    if (!liveCloseT) liveCloseT = setTimeout(() => { liveCloseT = null; const s2 = liveState(); if (s2 && !s2.closed && s2.total > 0 && s2.done >= s2.total) S.db.set(`polls/${s2.qid}/closed`, 1); }, 1500);
+  } else if (liveCloseT) { clearTimeout(liveCloseT); liveCloseT = null; }
+}
+function optRows(qid, { sel, onPick, showRes, multi }) {
+  const { opts, counts, total } = tally(qid); const max = Math.max(0, ...counts);
+  return opts.map((o, i) => {
+    const on = sel && sel.has(i), win = showRes === 'final' && max > 0 && counts[i] === max;
+    const pct = total ? Math.round(counts[i] / total * 100) : 0;
+    return el('div', { class: 'opt' + (on ? ' sel' : '') + (multi ? ' multi' : '') + (win ? ' win' : ''), onclick: onPick ? () => onPick(i) : null, style: onPick ? '' : 'cursor:default' },
+      showRes ? el('div', { class: 'bar', style: `width:${max ? counts[i] / max * 100 : 0}%` }) : null,
+      el('span', { class: 'mark', text: win ? '🏆' : on ? '✓' : '' }), el('span', { class: 'lbl', text: String(o) }),
+      showRes ? el('span', { class: 'num', text: `${counts[i]}표 · ${pct}%` }) : null);
+  });
+}
+function openLive() {
+  const s0 = liveState(); if (!s0 || s0.closed) return;
+  const qid = s0.qid; let sel = null, changing = false;
+  showModal('live', qid, (m, st) => {
+    m.classList.add('live-pop');
+    st.locked = () => { const s = liveState(); return !!s && s.qid === qid && !s.closed && !s.mine && !S.isAdmin; };
+    st.refresh = () => {
+      const s = liveState(); if (!s || s.qid !== qid) { closeModal(true); return; }
+      if (s.closed) return; // 결과 창이 이어서 떠요
+      const p = s.p, locked = st.locked();
+      if (!sel) sel = new Set(s.mine ? String(s.votes[uid]).split(',').map(Number) : []);
+      const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+      const prog = el('div', { style: 'margin-top:14px' },
+        el('div', { class: 'poll-meta', style: 'margin:0' }, el('b', { text: `참여 ${s.done} / ${s.total}명` }), el('span', { text: !s.total ? '관리자 말고 접속한 사람이 없어요' : s.done >= s.total ? '모두 참여! 곧 결과가 나와요 🎉' : '모두 투표하면 결과가 바로 나와요' })),
+        el('div', { class: 'prog' }, el('div', { style: `width:${pct}%` })));
+      const kids = [el('div', { class: 'live-kicker', text: p.multi ? '📣 즉석 투표 · 여러 개 고를 수 있어요' : '📣 즉석 투표 · 하나만 골라요' }), el('p', { class: 'live-q', text: p.q || '' })];
+      if (S.isAdmin) {
+        const notYet = s.targets.filter(id => s.votes[id] == null).map(id => String(S.players[id]?.n || '?'));
+        kids.push(...optRows(qid, { showRes: true, multi: p.multi }), prog,
+          el('div', { class: 'adm-sec', style: 'margin-top:12px' }, el('span', { class: 'lab', text: `아직 안 한 사람 ${notYet.length}명` }),
+            notYet.length ? el('div', { class: 'names' }, ...notYet.slice(0, 60).map(n => el('span', { text: n }))) : el('div', { style: 'font-size:13px;color:var(--sub)', text: '없어요!' })),
+          el('div', { class: 'row', style: 'margin-top:14px' },
+            el('button', { class: 'btn primary', text: '⏹ 지금 끝내고 결과 보여주기', onclick: () => { if (confirm('투표를 끝내고 모두에게 결과를 보여줄까요?')) S.db.set(`polls/${qid}/closed`, 1); } }),
+            el('button', { class: 'btn ghost', text: '창 닫기 (투표는 계속)', onclick: () => closeModal(true) })));
+      } else if (s.mine && !changing) {
+        kids.push(el('div', { class: 'live-done', text: '✅ 투표했어요!' }), el('div', { style: 'text-align:center;color:var(--sub);font-size:14px', text: '모두 투표하거나 관리자가 끝내면 결과가 바로 떠요.' }), prog,
+          el('div', { class: 'row', style: 'margin-top:14px;justify-content:center' },
+            el('button', { class: 'btn ghost', text: '다시 고르기', onclick: () => { changing = true; st.refresh(); } }),
+            el('button', { class: 'btn', text: '닫고 기다리기', onclick: () => closeModal(true) })));
+      } else {
+        kids.push(...optRows(qid, { sel, multi: p.multi, onPick: i => { if (p.multi) { sel.has(i) ? sel.delete(i) : sel.add(i); } else sel = new Set([i]); st.refresh(); } }),
+          el('button', { class: 'btn primary', style: 'width:100%;padding:14px;font-size:16px;margin-top:6px', text: s.mine ? '이걸로 바꾸기' : '투표하기', disabled: !sel.size,
+            onclick: () => { if (!sel.size) return; S.db.set(`votes/${qid}/${uid}`, [...sel].sort((a, b) => a - b).join(',')); changing = false; toast('투표했어요! 🗳️'); } }), prog);
+      }
+      m.replaceChildren(el('div', { class: 'm-head' }, el('h2', { text: '📣 지금 모두 투표해요!' }), locked ? null : el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: () => closeModal(true) })),
+        el('div', { class: 'm-body live' }, ...kids));
+    };
+    st.refresh();
+  });
+}
+function openLiveResult(qid) {
+  if (!S.polls[qid]) return;
+  showModal('liveResult', qid, (m, st) => {
+    m.classList.add('live-pop');
+    st.refresh = () => {
+      const p = S.polls[qid]; if (!p) { closeModal(true); return; }
+      const { total } = tally(qid);
+      m.replaceChildren(head('🎉 즉석 투표 결과'), el('div', { class: 'm-body live' },
+        el('p', { class: 'live-q', text: p.q || '' }), ...optRows(qid, { showRes: 'final', multi: p.multi }),
+        el('div', { class: 'poll-meta', style: 'margin-top:10px' }, el('span', { text: `총 ${total}명 참여` }), el('span', { text: '투표소에서 다시 볼 수 있어요' }))));
+    };
+    st.refresh();
+  });
+}
+
 // ================================================================
 //  관리자
 // ================================================================
@@ -1210,16 +1331,25 @@ function openAdmin(tab = 'post') {
         const q = keep.q || el('input', { type: 'text', maxlength: '60', placeholder: '예) 이번 학기 가장 기억에 남는 활동은?' });
         const ops = keep.ops || el('textarea', { placeholder: '선택지를 한 줄에 하나씩 적어 주세요\n예)\n현장체험학습\n학급 운동회\n과학 실험 주간', style: 'min-height:120px' });
         const multi = keep.multi || el('input', { type: 'checkbox' }); const hide = keep.hide || el('input', { type: 'checkbox' });
-        Object.assign(keep, { q, ops, multi, hide });
+        const live = keep.live || el('input', { type: 'checkbox', onchange: () => build() });
+        Object.assign(keep, { q, ops, multi, hide, live });
+        const ls = liveState();
         body.replaceChildren(tabsRow(),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '질문' }), q),
           el('div', { class: 'adm-sec' }, el('span', { class: 'lab', text: '선택지 (2~10개)' }), ops),
-          el('div', { class: 'adm-sec row' }, el('label', { class: 'chk' }, multi, '여러 개 선택 허용'), el('label', { class: 'chk' }, hide, '결과는 마감 후 공개')),
-          el('button', { class: 'btn teal', text: '투표 만들기', onclick: () => {
+          el('div', { class: 'adm-sec row' }, el('label', { class: 'chk' }, multi, '여러 개 선택 허용'), live.checked ? null : el('label', { class: 'chk' }, hide, '결과는 마감 후 공개')),
+          el('div', { class: 'adm-sec', style: 'background:#fff0ea;border-radius:12px;padding:10px 12px' },
+            el('label', { class: 'chk', style: 'font-weight:800' }, live, '📣 즉석 투표로 지금 모두에게 바로 띄우기'),
+            el('div', { style: 'font-size:13px;color:var(--sub);margin-top:4px;line-height:1.5', text: '접속한 모든 사람 화면에 투표 창이 떠요. 투표하기 전엔 닫을 수 없고, 모두 투표하거나 관리자가 끝내면 결과가 모두에게 함께 떠요.' }),
+            ls && !ls.closed ? el('div', { style: 'font-size:13px;color:#c0392b;margin-top:4px', text: '※ 진행 중인 즉석 투표가 있어요. 새로 시작하면 그 투표는 끝나요.' }) : null),
+          el('button', { class: 'btn ' + (live.checked ? 'primary' : 'teal'), text: live.checked ? '📣 즉석 투표 시작하기' : '투표 만들기', onclick: () => {
             const qq = q.value.trim(); const list = ops.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10);
             if (!qq) { toast('질문을 입력해 주세요'); return; } if (list.length < 2) { toast('선택지를 2개 이상 적어 주세요'); return; }
-            S.db.push('polls', { q: qq.slice(0, 60), opts: list.map(s => s.slice(0, 50)), multi: multi.checked ? 1 : 0, hide: hide.checked ? 1 : null, slot: freeSlot(S.polls, POLL_SLOTS.length), t: Date.now() });
-            q.value = ''; ops.value = ''; toast('투표를 만들었어요! 투표소에 나타나요 🗳️'); build();
+            const isLive = live.checked; const prev = liveState();
+            if (isLive && prev && !prev.closed) { S.liveSeen = prev.qid; S.db.set(`polls/${prev.qid}/closed`, 1); }
+            const qid = S.db.push('polls', { q: qq.slice(0, 60), opts: list.map(s => s.slice(0, 50)), multi: multi.checked ? 1 : 0, hide: !isLive && hide.checked ? 1 : null, live: isLive ? 1 : null, slot: freeSlot(S.polls, POLL_SLOTS.length), t: Date.now() });
+            if (isLive) S.db.set('live', { qid, t: Date.now() });
+            q.value = ''; ops.value = ''; live.checked = false; toast(isLive ? '📣 모두에게 투표 창을 띄웠어요!' : '투표를 만들었어요! 투표소에 나타나요 🗳️'); if (!isLive) build();
           } }));
       } else if (cur === 'notice') {
         const nt = el('textarea', { maxlength: '200', placeholder: '예) 5분 뒤에 무대 앞에서 마무리 인사를 해요!' }); nt.value = S.notice?.m || '';
@@ -1243,7 +1373,7 @@ function openAdmin(tab = 'post') {
             el('button', { class: 'btn teal', text: '📥 댓글·투표 결과 엑셀(CSV) 받기', onclick: exportCSV }))),
           el('div', { class: 'adm-sec', style: 'margin-top:18px' }, el('span', { class: 'lab', text: '정리' }), el('div', { class: 'row' },
             el('button', { class: 'btn', text: '채팅 비우기', onclick: () => { if (confirm('채팅 기록을 모두 지울까요?')) S.db.remove('chat'); } }),
-            el('button', { class: 'btn danger', text: '전체 초기화', onclick: () => { if (confirm('게시물·댓글·투표·채팅·공지를 모두 지웁니다. 먼저 결과를 저장했나요?') && confirm('정말 모두 지울까요? 되돌릴 수 없어요.')) ['posts', 'comments', 'likes', 'polls', 'votes', 'chat', 'notice'].forEach(p => S.db.remove(p)); } }))));
+            el('button', { class: 'btn danger', text: '전체 초기화', onclick: () => { if (confirm('게시물·댓글·투표·채팅·공지를 모두 지웁니다. 먼저 결과를 저장했나요?') && confirm('정말 모두 지울까요? 되돌릴 수 없어요.')) ['posts', 'comments', 'likes', 'polls', 'votes', 'chat', 'notice', 'live'].forEach(p => S.db.remove(p)); } }))));
       }
     }
     st.refresh = () => { if (cur === 'manage') build(); };
@@ -1314,6 +1444,8 @@ const doEnter = () => {
   document.body.classList.add('joined'); if (IS_TOUCH || innerHeight < 560) setChatMin(true);
   $('bAdmin').classList.toggle('hidden', !S.isAdmin);
   renderBanner();
+  if (S.live && S.polls[S.live.qid]?.closed) S.liveSeen = S.live.qid;
+  onLiveChange();
   toast(IS_TOUCH ? '오른쪽 아래 조이스틱이나 화면 터치로 걸어다녀요. 게시판을 누르면 열려요! 🙌' : '방향키나 클릭으로 걸어다니고, 게시판 앞에서 Space! 🙌', 4500);
   if (S.isAdmin && !Object.keys(S.posts).length) setTimeout(() => toast('⚙️ 관리자 버튼에서 게시물·투표를 올려 보세요', 4000), 600);
 };
