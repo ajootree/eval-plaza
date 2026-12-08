@@ -2315,7 +2315,7 @@ const doEnter = (resume) => {
   S.db.presence('pos/' + uid, posStr);
   S.joined = true;
   $('login').classList.add('hidden'); ['hud', 'chat', 'zoomBox'].forEach(i => $(i).classList.remove('hidden')); S.joined = true; applyChatSetting();
-  document.body.classList.add('joined'); $('bEmote').classList.remove('hidden'); if (IS_TOUCH || innerHeight < 560) setChatMin(true);
+  document.body.classList.add('joined'); $('bEmote').classList.remove('hidden'); setChatMin(true); // 채팅은 접힌 채로 시작 (제목줄을 누르면 펼쳐져요)
   document.querySelectorAll('.adm-only').forEach(b => b.classList.toggle('hidden', !S.isAdmin || (b.classList.contains('board-only') && !S.board)));
   renderBanner();
   if (S.live && S.polls[S.live.qid]?.closed) S.liveSeen = S.live.qid;
