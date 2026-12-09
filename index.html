@@ -412,6 +412,13 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 #presShow .nb-sbar i{display:flex;align-items:center;justify-content:center;height:100%;font-style:normal;overflow:hidden}
 #presShow .nb-sbar em{font-style:normal;font-size:.62em;font-weight:900;color:#1b2b20;white-space:nowrap}
 #presShow .nb-leg{grid-column:2;display:flex;flex-wrap:wrap;gap:.2em 1em;font-size:.68em;color:#ced4da}
+#presShow .nb-pies{display:flex;flex-wrap:wrap;justify-content:center;gap:1.2em 3.2em;margin:.6em 0}
+#presShow .nb-pie{display:flex;flex-direction:column;align-items:center;gap:.35em;min-width:8em}
+#presShow .nb-pc{width:min(8.5em,26vw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+#presShow .nb-pin{width:58%;aspect-ratio:1;border-radius:50%;background:#1f2430;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+#presShow .nb-pin b{font-size:1.1em;color:#fff}#presShow .nb-pin span{font-size:.55em;color:#ced4da}
+#presShow .nb-pt{font-weight:900;color:#fff}
+#presShow .nb-pie .nb-leg{grid-column:auto;justify-content:center}
 #presShow .nb-leg b{display:inline-block;width:.8em;height:.8em;border-radius:.2em;margin-right:.3em;vertical-align:-.05em}
 .np-page{border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:#fffdf8}
 .np-page textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14.5px;line-height:1.55;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px}
@@ -1515,6 +1522,11 @@ $('chatHead').addEventListener('click', () => setChatMin(!$('chat').classList.co
 // 공지 쪽 나누기: 한 줄에 --- 만 적으면 다음 쪽
 const noticePages = n => String(n?.m || '').split(/\n\s*-{3,}\s*\n/).map(t => t.trim()).filter(Boolean);
 // 쪽 맨 윗줄이 "=== 이름"이면 거기서 새 묶음(탭)이 시작돼요. 예) === 요약 / === 🧑‍🏫 교직원 자세히
+function groupPies(els) { // 이어진 원그래프들을 한 줄에 나란히
+  const out = []; let row = null;
+  els.forEach(e => { if (e && e.classList && e.classList.contains('nb-pie')) { if (!row) { row = el('div', { class: 'nb-pies' }); out.push(row); } row.append(e); } else { row = null; out.push(e); } });
+  return out;
+}
 function boardSections(n) {
   const out = [];
   noticePages(n).forEach(pg => { const m = pg.match(/^===\s*(.+?)\s*(?:\n|$)/);
@@ -1540,7 +1552,14 @@ function boardShow(kind, i) { // 공지·설문 결과 크게 보기 (발표 판
       el('div', { class: 'ps-top', style: `border-bottom:4px solid ${B.color}` }, el('span', { text: B.title }),
         SEC.length > 1 ? el('span', { class: 'ps-tabs' }, ...SEC.map((x, k) => el('button', { class: k === PS.sec ? 'on' : '', style: k === PS.sec ? `background:${B.color};color:#fff` : '', text: x.name || `${k + 1}`, onclick: () => { PS.sec = k; PS.i = 0; PS.render(); } }))) : '',
         el('span', { class: 'sp' }), el('span', { text: `${PS.i + 1} / ${P.length}` }), S.isAdmin ? el('button', { text: '✏️ 고치기', onclick: () => { presClose(); S.admBoard = kind; openAdmin('notice'); } }) : null, el('button', { text: '✕ 닫기', onclick: presClose })),
-      el('div', { class: 'ps-body' }, el('div', { class: 'notice-big' + (B.dense ? ' dense' : '') }, ...lines.map((ln, k) => { const t = ln.trim();
+      el('div', { class: 'ps-body' }, el('div', { class: 'notice-big' + (B.dense ? ' dense' : '') }, ...groupPies(lines.map((ln, k) => { const t = ln.trim();
+        const pie = k > 0 && t.match(/^◔\s*(.+?)\s*\|\s*(.+)$/); // ◔ 학생 110명 | 만족 81.8 · 보통 15.5 · 불만족 2.7 → 원그래프 (이어진 줄은 나란히)
+        if (pie) { const segs = pie[2].split(/\s*·\s*/).map(x => x.match(/^(.*?)\s*(\d+(?:\.\d+)?)%?$/)).filter(Boolean).map(m => [m[1], +m[2]]);
+          let acc = 0; const stops = segs.filter(sg => sg[1] > 0).map(([lb, v], j) => { const a = acc; acc += v; return `${segColor(lb, j)} ${a}% ${acc}%`; });
+          const top = segs[0] || ['', 0];
+          return el('div', { class: 'nb-pie' }, el('div', { class: 'nb-pc', style: `background:conic-gradient(${stops.join(',')}${acc < 100 ? `,rgba(255,255,255,.12) ${acc}% 100%` : ''})` }, el('div', { class: 'nb-pin' }, el('b', { text: top[1] + '%' }), el('span', { text: top[0] }))),
+            el('div', { class: 'nb-pt', text: pie[1] }),
+            el('div', { class: 'nb-leg' }, ...segs.map(([lb, v], j) => el('span', {}, el('b', { style: `background:${segColor(lb, j)}` }), `${lb} ${v}%`)))); }
         if (!t) return el('div', { class: 'nb-gap' });
         const bar = k > 0 && t.match(/^▮\s*(.+?)\s*\|\s*(\d+(?:\.\d+)?)\s*$/); // ▮ 라벨 · 46명 | 52  → 막대그래프 한 줄
         const stk = k > 0 && t.match(/^▰\s*(.+?)\s*\|\s*(.+)$/); // ▰ 학생 110명 | 만족 81.8 · 보통 15.5 · 불만족 2.7 → 한 줄 띠그래프
@@ -1552,7 +1571,7 @@ function boardShow(kind, i) { // 공지·설문 결과 크게 보기 (발표 판
         if (k === 0) return el('h1', { class: 'nb-h' }, ...linkify(t));                       // 첫 줄: 쪽 제목
         if (/^\d+\.\s/.test(t)) return el('div', { class: 'nb-item' }, ...linkify(t));      // 1. 안건 이름
         if (/^🚨/.test(t)) return el('div', { class: 'nb-alert' }, ...linkify(t));             // 강조 안내
-        return el('div', { class: 'nb-line' + (/^[·\-]/.test(t) ? ' sub' : '') }, ...linkify(t)); }))),
+        return el('div', { class: 'nb-line' + (/^[·\-]/.test(t) ? ' sub' : '') }, ...linkify(t)); })))),
       el('div', { class: 'ps-nav' }, el('button', { text: '◀ 이전', disabled: PS.i === 0, onclick: () => { PS.i--; PS.render(); } }), el('button', { text: '다음 ▶', disabled: PS.i >= P.length - 1, onclick: () => { PS.i++; PS.render(); } })));
   };
   PS.render();
