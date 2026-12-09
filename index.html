@@ -440,6 +440,7 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
   <div class="hud-btns">
     <button class="btn" id="bList">📋 목록</button>
     <button class="btn" id="bHelp">❓</button>
+    <button class="btn hidden" id="bAwards">🏆 시상 결과</button>
     <button class="btn hidden room-only" id="bRoomAll">📋 한눈에 보기</button>
     <button class="btn hidden room-only" id="bRoomOut">🚪 광장으로</button>
     <button class="btn hidden adm-only board-only" id="bView">🗺️ 전체 보기</button>
@@ -1456,9 +1457,13 @@ function subscribe() {
   db.on('votes', v => { S.votes = v || {}; refreshSideAndModal('poll'); onLiveChange(); });
   db.on('live', v => { S.live = v; onLiveChange(); });
   db.on('settings', v => { S.settings = v || {}; applyChatSetting(); });
-  db.on('awards', v => { // 관리자가 띄운 시상 결과 (처음 받은 값은 지난 것이라 건너뛰어요)
-    const t = v && v.t; if (S.awardSeen === undefined) { S.awardSeen = t || 0; return; }
-    if (t && t !== S.awardSeen) { S.awardSeen = t; if (S.joined) openAwards(v); } });
+  db.on('awards', v => { // 관리자가 띄운 시상 결과 — 누구나 볼 수 있고, 🏆 버튼으로 언제든 다시 봐요
+    S.awardsData = v && v.t ? v : null; $('bAwards').classList.toggle('hidden', !S.awardsData);
+    const t = v && v.t; const first = S.awardSeen === undefined;
+    if (!t) { S.awardSeen = 0; return; }
+    if (t === S.awardSeen) return; S.awardSeen = t;
+    if (first && Date.now() - t > 15 * 60 * 1000) return; // 오래전 결과는 버튼으로만
+    if (S.joined) openAwards(v); else S.awardPending = true; });
   db.on('emote', v => { // 처음 받은 값은 지난 것이라 건너뛰고, 새로 바뀐 것만 보여줘요
     for (const [id, x] of Object.entries(v || {})) { if (!x || !x.e) continue; const seen = S.emoSeen[id]; S.emoSeen[id] = x.t; if (S.emoInit && seen !== x.t) S.emotes[id] = { e: String(x.e).slice(0, 8), start: performance.now() }; }
     S.emoInit = true; });
@@ -1626,7 +1631,7 @@ function showModal(kind, id, build) {
   $('modalWrap').classList.remove('hidden'); for (const k in K) K[k] = false; S.path = null;
   build(m, S.modal); updateHint();
 }
-function closeModal(force) { if (!S.modal) return; if (force !== true && S.modal.locked && S.modal.locked()) { toast('먼저 투표해 주세요 🙂'); return; } $('modal').classList.remove('live-pop'); S.modal = null; $('modalWrap').classList.add('hidden'); $('modal').replaceChildren(); updateHint(); if (S.joined) refreshLiveBar(); }
+function closeModal(force) { if (!S.modal) return; if (force !== true && S.modal.locked && S.modal.locked()) { toast('먼저 투표해 주세요 🙂'); return; } $('modal').classList.remove('live-pop'); S.modal = null; $('modalWrap').classList.add('hidden'); $('modal').replaceChildren(); updateHint(); if (S.joined) refreshLiveBar(); if (S.awardPending && S.awardsData && S.joined) setTimeout(() => openAwards(S.awardsData), 300); }
 $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) closeModal(); });
 const head = (title, extra) => el('div', { class: 'm-head' }, el('h2', { text: title }), extra || null, el('button', { class: 'close', text: '✕', 'aria-label': '닫기', onclick: closeModal }));
 function openObj(o) { if (o.kind === 'notice' && noticePages(S.notice).length) { noticeShow(0); return; } if (o.kind === 'survey') { if (noticePages(S.survey).length) boardShow('survey', 0); else toast('아직 설문 결과가 없어요'); return; } if (o.kind === 'pres') openPres(o.id); else if (o.kind === 'guest') openZone(o.id); else if (o.kind === 'zone') openZone(o.id); else if (o.kind === 'post') openPost(o.id); else if (o.kind === 'poll') openPoll(o.id); else openNotice(); }
@@ -2160,8 +2165,10 @@ function statsView(sortKey, setSort, inclAnon, setAnon) {
     el('div', { style: 'font-size:12.5px;color:var(--sub);margin-top:8px;line-height:1.6', text: (inclAnon ? `• 익명 댓글 ${anon}개도 쓴 사람의 횟수에 포함했어요(어떤 댓글인지는 안 보여요).` : `• 익명 댓글 ${anon}개는 사람별로 세지 않았어요.`) + '  • 공감은 누가 어느 댓글에 눌렀는지가 아니라 횟수만 세요.  • 들른 방은 이 기능이 생긴 뒤부터 기록돼요.' })
   ];
 }
+$('bAwards').addEventListener('click', () => { if (S.awardsData) openAwards(S.awardsData); });
 function openAwards(v) {
-  if (S.modal?.locked && S.modal.locked()) return;
+  if (S.modal?.locked && S.modal.locked()) { S.awardPending = true; toast('🏆 시상 결과가 나왔어요! 투표 후 위쪽 [🏆 시상 결과]에서 볼 수 있어요', 4000); return; }
+  S.awardPending = false;
   showModal('awards', 'awards', m => { m.classList.add('live-pop'); m.replaceChildren(head('🏆 평가회 시상'), el('div', { class: 'm-body' },
     el('p', { class: 'live-q', style: 'text-align:center', text: '함께해 주셔서 감사합니다! 👏' }),
     el('div', { class: 'st-grid aw' }, ...awardCards(Array.isArray(v.tops) ? v.tops : Object.values(v.tops || {}))))); });
@@ -2484,7 +2491,7 @@ const doEnter = (resume) => {
   if (S.live && S.polls[S.live.qid]?.closed) S.liveSeen = S.live.qid;
   onLiveChange();
   if (resume) toast('다시 들어왔어요 👋'); else toast(IS_TOUCH ? '오른쪽 아래 조이스틱이나 화면 터치로 걸어다녀요. 게시판을 누르면 열려요! 🙌' : '방향키나 클릭으로 걸어다니고, 게시판 앞에서 Space! 🙌', 4500);
-  S.joined = true; saveSession(true); refreshRoomUI();
+  S.joined = true; saveSession(true); refreshRoomUI(); if (S.awardPending && S.awardsData) setTimeout(() => openAwards(S.awardsData), 800);
   S.db.set('names/' + uid, { n: me.name, a: S.isAdmin ? 1 : 0, r: me.role || null, t: Date.now() }); // 통계용 이름 기록
   if (!S.emoSub) { S.emoSub = true; S.db.on('emoteCount/' + uid, v => { if (typeof v === 'number' && v > (S.myEmo || 0)) S.myEmo = v; }); }
   if (S.isAdmin && !Object.keys(S.posts).length) setTimeout(() => toast('⚙️ 관리자 → 🧹 관리·내보내기에서 협의회 기본 게시물을 넣을 수 있어요', 4500), 600);
