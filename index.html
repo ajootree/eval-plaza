@@ -1275,8 +1275,7 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
   for (const o of S.objects) {
     const x = o.tx * TS, y = o.ty * TS;
     if (o.kind === 'post') { const p = S.posts[o.id]; if (!p) continue;
-      ovEl('ovs ck', x + 16, y - 5, p.title || '게시물').title = p.title || '';
-      const b = ovEl('ovs bd', x + 66, y - 32, '', `background:${zoneColor(p.zone | 0)}`); ovDyn.push([b, () => '💬' + Object.keys(S.comments[o.id] || {}).length]);
+      ovEl('ovs ck', x + 16, y - 5, p.title || '게시물').title = p.title || ''; // 활동별 댓글 없앰 → 💬 배지도 없음
     } else if (o.kind === 'pres') { const col = zoneColor(o.id);
       ovEl('ovs tg big pres', x + 16, y - 80, '📽️ 발표 판', `background:${shade(col, -.15)}`);
       const n = ovEl('ovs pt', x + 16, y - 30, ''); ovDyn.push([n, () => { const L = presList(o.id); return L.length ? `자료 ${L.length}개 · ${L.map(([, p]) => p.title || '발표 자료').join(' · ')}` : '눌러서 발표 자료(글·사진·링크)를 올려 주세요'; }]);
@@ -1607,7 +1606,7 @@ function renderSide() {
       const mine = ps.filter(([, p]) => (p.zone | 0) === z); if (!mine.length) return;
       kids.push(el('div', { class: 'zone-h' }, el('span', { class: 'zt', text: zoneName(z), style: `color:${shade(zoneColor(z), -.3)}` }),
         el('button', { class: 'btn sm ghost', text: '가기', onclick: () => { enterRoom(z); if (innerWidth < 640) $('bList').click(); } })));
-      mine.forEach(([id, p]) => kids.push(el('div', { class: 'item', onclick: () => openPost(id) }, el('span', { class: 'dot', style: `background:${zoneColor(z)}` }), el('span', { class: 'tt', text: p.title || '게시물' }), el('span', { class: 'meta', text: '💬 ' + Object.keys(S.comments[id] || {}).length }))));
+      mine.forEach(([id, p]) => kids.push(el('div', { class: 'item', onclick: () => openPost(id) }, el('span', { class: 'dot', style: `background:${zoneColor(z)}` }), el('span', { class: 'tt', text: p.title || '게시물' }))));
     });
   } else if (S.sideTab === 'polls') {
     const ps = sortedEntries(S.polls).filter(([, p]) => p && !p.draft);
