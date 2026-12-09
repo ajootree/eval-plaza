@@ -255,6 +255,8 @@ body.board-mode .z-tabs .tab{font-size:17px}
 .ov.bd{color:#fff;font-size:calc(11.5px * var(--k));text-shadow:0 1px 1px rgba(0,0,0,.25);padding:2px 6px;border-radius:999px;min-width:18px;text-align:center}
 .ov.gb{background:#fff;color:#2b211d;font-weight:900;font-size:calc(13px * var(--k));min-width:calc(26px * var(--k));text-align:center;padding:calc(3px * var(--k)) calc(8px * var(--k));border-radius:calc(11px * var(--k));box-shadow:0 1px 4px rgba(0,0,0,.16);overflow:visible}
 .ov.lb .gbub{position:absolute;left:100%;top:0;transform:translate(-25%,-70%);background:#fff;color:#2b211d;font-weight:900;font-size:1em;line-height:1;min-width:2em;text-align:center;padding:.32em .55em;border-radius:1em;box-shadow:0 1px 4px rgba(0,0,0,.22);text-shadow:none}
+.ov.lb .gbub.dn{top:auto;bottom:0;transform:translate(-25%,70%)}
+.ov.lb .gbub.dn::after{bottom:auto;top:-.32em;border-width:0 .22em .38em .3em;border-color:transparent transparent #fff transparent}
 .ov.lb .gbub::after{content:'';position:absolute;left:.35em;bottom:-.32em;border-style:solid;border-width:.38em .22em 0 .3em;border-color:#fff transparent transparent transparent}
 .ov.gb::after{content:'';position:absolute;left:28%;bottom:calc(-6px * var(--k));border:calc(4px * var(--k)) solid transparent;border-top:calc(5px * var(--k)) solid #fff;border-bottom:0;border-left-width:calc(2px * var(--k))}
 .ov.gb.on{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.18)}
@@ -1269,7 +1271,7 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
   OVW.querySelectorAll('.ovs').forEach(e => e.remove()); ovDyn = []; ovT = 0;
   if (!CUR) return;
   for (const [t, x, y, bg, size, gz] of CUR.labels || []) { const lb = ovEl('ovs lb', x, y, t, `background:${bg};font-size:calc(${size}px * var(--k))`);
-    if (CUR.kind === 'hub' && gz != null) { const bub = el('span', { class: 'gbub' }); lb.append(bub); ovDyn.push([bub, () => String(zoneStats(gz).comments)]); } } // 방 이름 오른쪽 위 말풍선: 방명록(댓글) 수
+    if (CUR.kind === 'hub' && gz != null) { const sd = GATES[gz]?.side, bub = el('span', { class: 'gbub' + (sd === 't' || sd === 'l' ? ' dn' : '') }); /* 위·왼쪽 방은 오른쪽 아래 */ lb.append(bub); ovDyn.push([bub, () => String(zoneStats(gz).comments)]); } } // 방 이름 오른쪽 위 말풍선: 방명록(댓글) 수
   for (const o of S.objects) {
     const x = o.tx * TS, y = o.ty * TS;
     if (o.kind === 'post') { const p = S.posts[o.id]; if (!p) continue;
