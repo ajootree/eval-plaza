@@ -412,8 +412,9 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 #presShow .nb-sbar i{display:flex;align-items:center;justify-content:center;height:100%;font-style:normal;overflow:hidden}
 #presShow .nb-sbar em{font-style:normal;font-size:.62em;font-weight:900;color:#1b2b20;white-space:nowrap}
 #presShow .nb-leg{grid-column:2;display:flex;flex-wrap:wrap;gap:.2em 1em;font-size:.68em;color:#ced4da}
-#presShow .nb-pies{display:flex;flex-wrap:wrap;justify-content:center;gap:1.2em 3.2em;margin:.6em 0}
-#presShow .nb-pie{display:flex;flex-direction:column;align-items:center;gap:.35em;min-width:8em}
+#presShow .nb-pies{display:flex;flex-wrap:wrap;justify-content:center;gap:1.2em 2.4em;margin:.6em 0;width:100%}
+#presShow .nb-pie{display:flex;flex-direction:column;align-items:center;gap:.35em;min-width:8em;flex:1 1 0;max-width:31%}
+@media (max-width:760px){#presShow .nb-pie{max-width:100%;flex-basis:100%}}
 #presShow .nb-pc{width:min(8.5em,26vw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
 #presShow .nb-pin{width:58%;aspect-ratio:1;border-radius:50%;background:#1f2430;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
 #presShow .nb-pin b{font-size:1.1em;color:#fff}#presShow .nb-pin span{font-size:.55em;color:#ced4da}
