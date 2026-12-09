@@ -2182,6 +2182,13 @@ const TODAY_POLLS = [
   { id: 'today_2', q: '[전체 투표 ② 학사일정 1차] 방학일은 언제가 좋을까요?', opts: ['A 12월 31일(금) 방학 · 여름방학 22~25일', 'B 1월 5일(수) 방학 · 여름방학 27일 정도'] },
   { id: 'today_3', q: '[전체 투표 ③ 2차] 12월 방학일 경우, 어느 안이 좋을까요?', opts: ['A 재량휴일 3일 · 7/23(금)→8/17(화) · 방학 24일', 'B 재량휴일 2일 · 7/23(금)→8/18(수) · 방학 25일', 'C 재량휴일 2일 · 7/26(월)→8/19(목) · 방학 23일'] },
   { id: 'today_4', q: '[전체 투표 ③ 2차] 1월 방학일 경우, 어느 안이 좋을까요?', opts: ['A 재량휴일 3일 · 7/22(목)→8/19(목) · 방학 27일', 'B 재량휴일 2일 · 7/27(화)→8/25(수) · 방학 28일', 'C 재량휴일 2일 · 7/21(수)→8/19(목) · 방학 28일'] }];
+// 관리자가 들어오면 기본 게시물(새 버전일 때)과 오늘 투표를 자동으로 준비해요
+const SEED_VER = '2026-12-09b';
+function autoPrep() {
+  if (!S.isAdmin || !S.db) return; const st = S.settings || {};
+  if (st.seedVer !== SEED_VER) { loadSeed(); S.db.set('settings/seedVer', SEED_VER); }
+  if (TODAY_POLLS.some(p => !S.polls[p.id]) && !st.pollsReady) { loadTodayPolls(); S.db.set('settings/pollsReady', 1); }
+}
 function loadTodayPolls() {
   const now = Date.now(); let n = 0;
   TODAY_POLLS.forEach((p, k) => { if (S.polls[p.id]) return; S.db.set('polls/' + p.id, { q: p.q, opts: p.opts, multi: 0, draft: 1, slot: -1, t: now + k }); n++; });
@@ -2461,6 +2468,7 @@ const doEnter = (resume) => {
   if (!resume && $('adminChk').checked && $('pinIn').value !== ADMIN_PIN) { $('loginErr').textContent = '관리자 PIN이 맞지 않아요.'; return; }
   if (!S.db) return;
   S.isAdmin = $('adminChk').checked;
+  if (S.isAdmin) setTimeout(autoPrep, 3000); // 데이터가 다 들어온 뒤
   me.name = name.slice(0, 10); me.look = lookOf(L); me.role = ''; // 교원·직원 구분 없앰
   localStorage.setItem('evalplaza-name', me.name); localStorage.setItem('evalplaza-look2', JSON.stringify(me.look));
   placeNear(SPOTS.plaza[0], SPOTS.plaza[1]);
