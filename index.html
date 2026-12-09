@@ -253,7 +253,8 @@ body.board-mode .z-tabs .tab{font-size:17px}
 .ov.tg{background:rgba(30,22,18,.92);color:#fff;font-size:calc(12px * var(--k));padding:3px 8px;border-radius:999px;max-width:124px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .ov.tg.big{font-size:calc(14.5px * var(--k));padding:5px 12px;max-width:none}
 .ov.bd{color:#fff;font-size:calc(11.5px * var(--k));text-shadow:0 1px 1px rgba(0,0,0,.25);padding:2px 6px;border-radius:999px;min-width:18px;text-align:center}
-.ov.gb{background:rgba(255,255,255,.94);color:#2b211d;font-size:calc(12.5px * var(--k));padding:3px 7px;border-radius:999px}
+.ov.gb{background:#fff;color:#2b211d;font-weight:900;font-size:calc(13px * var(--k));min-width:calc(26px * var(--k));text-align:center;padding:calc(3px * var(--k)) calc(8px * var(--k));border-radius:calc(11px * var(--k));box-shadow:0 1px 4px rgba(0,0,0,.16);overflow:visible}
+.ov.gb::after{content:'';position:absolute;left:28%;bottom:calc(-6px * var(--k));border:calc(4px * var(--k)) solid transparent;border-top:calc(5px * var(--k)) solid #fff;border-bottom:0;border-left-width:calc(2px * var(--k))}
 .ov.gb.on{background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.18)}
 .ov.nm{font-size:calc(12.5px * var(--k));font-weight:800;color:#fff;background:rgba(30,22,18,.8);padding:2px 7px;border-radius:999px;transform:translate(-50%,0)}
 .ov.nm.me{background:rgba(255,122,89,.94)}.ov.nm.ad:not(.me){color:#ffd43b}
@@ -1290,7 +1291,7 @@ function buildOverlay() { // 지도나 게시판이 바뀔 때만 다시 만들�
     const mx = g.mats.reduce((a, m) => a + m[0], 0) / g.mats.length * TS + 16, my = g.mats.reduce((a, m) => a + m[1], 0) / g.mats.length * TS + 16;
     const [fx, fy] = g.front, vert = g.mats[0][0] === g.mats[1][0];
     const b = ovEl('ovs gb', vert ? fx * TS + 16 + (fx > g.mats[0][0] ? 22 : -22) : mx, vert ? my : fy * TS + 16, '');
-    ovDyn.push([b, () => { const st = zoneStats(g.z); let k = 0; for (const [id, o] of Object.entries(S.others)) if (S.players[id] && o.room === g.z) k++; b.classList.toggle('on', k > 0); return `📋${st.posts} 💬${st.comments}` + (k ? ` 👥${k}` : ''); }]);
+    ovDyn.push([b, () => { const st = zoneStats(g.z); let k = 0; for (const [id, o] of Object.entries(S.others)) if (S.players[id] && o.room === g.z) k++; b.classList.toggle('on', k > 0); return String(st.comments); }]); // 말풍선 안에 방명록(댓글) 수만
   });
 }
 function updateOverlay(list, visible) {
